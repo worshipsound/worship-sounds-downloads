@@ -8,8 +8,8 @@ enum AudioFileError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .unreadable(let name): "No se pudo leer el archivo \(name)."
-        case .conversionFailed(let reason): "No se pudo convertir el audio: \(reason)"
+        case .unreadable(let name): String(format: tr("No se pudo leer el archivo %@."), "\(name)")
+        case .conversionFailed(let reason): String(format: tr("No se pudo convertir el audio: %@"), tr(reason))
         }
     }
 }

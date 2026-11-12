@@ -287,7 +287,7 @@ final class Session {
                 p.applyStretchedFiles { FileManager.default.fileExists(atPath: audioDir.appendingPathComponent($0).path) }
             }
             self.tempoAdjustProgress = nil
-            if let failed { self.errorMessage = "No se pudo ajustar parte del audio al tempo: \(failed)" }
+            if let failed { self.errorMessage = String(format: tr("No se pudo ajustar parte del audio al tempo: %@"), "\(failed)") }
         }
     }
 
@@ -336,7 +336,7 @@ final class Session {
         do {
             try saveQueue.sync { try ProjectStore.save(snapshot, to: url) }
         } catch {
-            errorMessage = "No se pudo guardar: \(error.localizedDescription)"
+            errorMessage = String(format: tr("No se pudo guardar: %@"), "\(error.localizedDescription)")
         }
     }
 
@@ -348,7 +348,7 @@ final class Session {
             do {
                 try ProjectStore.save(snapshot, to: url)
             } catch {
-                let message = "No se pudo guardar: \(error.localizedDescription)"
+                let message = String(format: tr("No se pudo guardar: %@"), "\(error.localizedDescription)")
                 DispatchQueue.main.async { self?.errorMessage = message }
             }
         }
@@ -369,7 +369,7 @@ final class Session {
     func play() {
         // Mientras el audio se ajusta al tempo nuevo, sonaría desfasado: esperar a que termine.
         guard tempoAdjustProgress == nil else {
-            statusMessage = "Preparando el audio (tempo o estirado)…"
+            statusMessage = tr("Preparando el audio (tempo o estirado)…")
             clearStatusSoon()
             return
         }
@@ -495,7 +495,7 @@ final class Session {
             var tempURL: URL?
             if !audioTargets.isEmpty {
                 guard await AVAudioApplication.requestRecordPermission() else {
-                    errorMessage = "Activa el permiso de micrófono para grabar."
+                    errorMessage = tr("Activa el permiso de micrófono para grabar.")
                     return
                 }
                 let url = FileManager.default.temporaryDirectory.appendingPathComponent("rec-\(UUID().uuidString).caf")
@@ -614,7 +614,7 @@ final class Session {
                 let accessing = source.startAccessingSecurityScopedResource()
                 defer { if accessing { source.stopAccessingSecurityScopedResource() } }
                 do {
-                    statusMessage = "Importando \(source.lastPathComponent)…"
+                    statusMessage = String(format: tr("Importando %@…"), "\(source.lastPathComponent)")
                     let (fileName, duration) = try await ingest(source: source)
                     let name = source.deletingPathExtension().lastPathComponent
                     edit { p in
@@ -642,7 +642,7 @@ final class Session {
     func exportMix() {
         guard exportProgress == nil else { return }
         guard tempoAdjustProgress == nil else {
-            errorMessage = "Espera a que termine de ajustarse el audio al tempo nuevo para exportar."
+            errorMessage = tr("Espera a que termine de ajustarse el audio al tempo nuevo para exportar.")
             return
         }
         stop()
@@ -709,7 +709,7 @@ final class Session {
             }
         }
         if !wasOn && audio.monitoringFailed {
-            errorMessage = "No se pudo abrir la entrada de audio. Revisa en Preferencias › Audio que esté elegida tu interfaz o micrófono."
+            errorMessage = tr("No se pudo abrir la entrada de audio. Revisa en Preferencias › Audio que esté elegida tu interfaz o micrófono.")
         }
     }
 
@@ -744,7 +744,7 @@ final class Session {
         } else if project.canAddSend(from: source, to: destination) {
             edit { $0.addSend(from: source, to: destination) }
         } else {
-            errorMessage = "No se puede enviar ahí: armaría un circuito (una pista volvería a recibir su propio sonido)."
+            errorMessage = tr("No se puede enviar ahí: armaría un circuito (una pista volvería a recibir su propio sonido).")
         }
     }
 
@@ -942,7 +942,7 @@ final class Session {
     func copySelection() {
         guard let copied = project.copyItems(selectedClipIDs) else { return }
         clipboard = copied
-        statusMessage = copied.entries.count == 1 ? "Ítem copiado" : "\(copied.entries.count) ítems copiados"
+        statusMessage = copied.entries.count == 1 ? tr("Ítem copiado") : String(format: tr("%@ ítems copiados"), "\(copied.entries.count)")
         clearStatusSoon()
     }
 
@@ -998,6 +998,10 @@ final class Session {
 
     /// Rectángulo de selección en curso, en coordenadas del arreglo.
     var marquee: CGRect?
+    /// Donde empezó el arrastre y donde está ahora (coordenadas del arreglo). Si el punto llega a un borde,
+    /// el arreglo se desplaza solo y el rectángulo sigue creciendo.
+    var marqueeAnchor: CGPoint?
+    var marqueePoint: CGPoint = .zero
     /// Selección que había al empezar el rectángulo (con ⇧ o ⌘ se suma a ella).
     @ObservationIgnored private var marqueeBase: Set<UUID> = []
 
@@ -1021,6 +1025,7 @@ final class Session {
 
     func endMarquee() {
         marquee = nil
+        marqueeAnchor = nil
         marqueeBase = []
     }
 
@@ -1096,12 +1101,12 @@ final class Session {
             }
         }
         guard !jobs.isEmpty else {
-            errorMessage = noFX.isEmpty ? "Selecciona clips de audio para aplicarles los efectos."
-                : "La pista \(Set(noFX).sorted().joined(separator: ", ")) no tiene efectos prendidos."
+            errorMessage = noFX.isEmpty ? tr("Selecciona clips de audio para aplicarles los efectos.")
+                : String(format: tr("La pista %@ no tiene efectos prendidos."), Set(noFX).sorted().joined(separator: ", "))
             return
         }
         isProcessingAudio = true
-        statusMessage = "Aplicando los efectos de la pista…"
+        statusMessage = tr("Aplicando los efectos de la pista…")
         Task { [weak self] in
             var results: [UUID: String] = [:]
             var failed: String?
@@ -1152,11 +1157,12 @@ final class Session {
                 }
             }
             if let failed {
-                self.errorMessage = "No se pudieron aplicar los efectos: \(failed)"
+                self.errorMessage = String(format: tr("No se pudieron aplicar los efectos: %@"), "\(failed)")
             } else {
                 self.statusMessage = bypassed.isEmpty
-                    ? "Efectos aplicados al audio (siguen prendidos en la pista)"
-                    : "Efectos aplicados; quedaron apagados en \(bypassed.joined(separator: ", ")) para no sonar dos veces"
+                    ? tr("Efectos aplicados al audio (siguen prendidos en la pista)")
+                    : String(format: tr("Efectos aplicados; quedaron apagados en %@ para no sonar dos veces"),
+                             bypassed.joined(separator: ", "))
                 self.clearStatusSoon()
             }
         }
@@ -1224,7 +1230,7 @@ final class Session {
             return
         }
         isProcessingAudio = true
-        statusMessage = "\(working)…"
+        statusMessage = tr(working) + "…"
         Task { [weak self] in
             var failed: String?
             for job in jobs.values {
@@ -1244,9 +1250,252 @@ final class Session {
             self.isProcessingAudio = false
             self.statusMessage = nil
             if let failed {
-                self.errorMessage = "No se pudo procesar el audio: \(failed)"
+                self.errorMessage = String(format: tr("No se pudo procesar el audio: %@"), "\(failed)")
             } else {
                 commit()
+            }
+        }
+    }
+
+    // MARK: - Ideas para el arreglo (asistente)
+
+    /// Panel "Ideas para el arreglo" abierto.
+    var showIdeas = false
+    private(set) var ideasAnalysis: SongAnalysis?
+    private(set) var isAnalyzingIdeas = false
+    /// Partes sumadas por el asistente (para pedir otra variante, escucharlas solas o quitarlas).
+    private(set) var ideaTracks: [ArrangementPart: UUID] = [:]
+    @ObservationIgnored private var ideaSeeds: [ArrangementPart: UInt64] = [:]
+
+    enum IdeasRange: String, CaseIterable, Identifiable {
+        case song, currentSection, timeSelection
+        var id: String { rawValue }
+    }
+
+    /// Escucha la canción (MIDI y audio grabado) y arma el análisis: tonalidad, acordes, rítmica, instrumentos.
+    func analyzeForIdeas() async {
+        isAnalyzingIdeas = true
+        let audio = await AudioHarmonyReader.read(project: project, projectURL: url)
+        ideasAnalysis = SongAnalyzer.analyze(project, audioChroma: audio.chroma, audioOnsets: audio.onsets)
+        isAnalyzingIdeas = false
+        // Las pistas del asistente que ya no existen se olvidan.
+        ideaTracks = ideaTracks.filter { project.trackIndex($0.value) != nil }
+    }
+
+    /// Compases donde se escribe la parte.
+    func ideaBars(_ range: IdeasRange, analysis: SongAnalysis) -> Range<Int> {
+        let spb = analysis.secondsPerBar
+        switch range {
+        case .song:
+            return 0..<analysis.barCount
+        case .currentSection:
+            let bar = Int(editCursor / spb)
+            return analysis.section(atBar: bar)?.bars ?? 0..<analysis.barCount
+        case .timeSelection:
+            guard hasTimeSelection else { return 0..<analysis.barCount }
+            let a = Int((project.loop.start / spb).rounded(.down))
+            let b = max(a + 1, Int((project.loop.end / spb).rounded(.up)))
+            return max(0, a)..<min(analysis.barCount, b)
+        }
+    }
+
+    /// Ítems MIDI de la parte, uno por sección (así se edita o se regenera cada parte de la canción por separado).
+    private func ideaClips(_ part: ArrangementPart, analysis: SongAnalysis, bars: Range<Int>,
+                           energy: ArrangementEnergy, seed: UInt64) -> [MIDIClip] {
+        let spb = analysis.secondsPerBar
+        var clips: [MIDIClip] = []
+        for section in analysis.sections {
+            let a = max(bars.lowerBound, section.bars.lowerBound), b = min(bars.upperBound, section.bars.upperBound)
+            guard a < b else { continue }
+            let notes = PartGenerator.generate(part, analysis: analysis, bars: a..<b, energy: energy, seed: seed)
+            guard !notes.isEmpty else { continue }
+            clips.append(MIDIClip(name: "\(part.displayName) · \(section.name)", start: Double(a) * spb,
+                                  duration: Double(b - a) * spb, notes: notes))
+        }
+        return clips
+    }
+
+    /// Instrumento para la parte: el de Worship Sounds que le corresponde (si está instalado) o el de Apple.
+    /// Suma la parte como una pista de instrumento nueva (o la reemplaza si ya estaba).
+    func addIdea(_ part: ArrangementPart, range: IdeasRange, energy: ArrangementEnergy) async {
+        guard let analysis = ideasAnalysis else { return }
+        if let existing = ideaTracks[part], project.trackIndex(existing) != nil {
+            regenerateIdea(part, range: range, energy: energy)
+            return
+        }
+        let seed = UInt64.random(in: 1...UInt64.max / 2)
+        let clips = ideaClips(part, analysis: analysis, bars: ideaBars(range, analysis: analysis), energy: energy, seed: seed)
+        guard !clips.isEmpty else { return }
+        let (instrument, program) = await instrumentAndProgram(preferred: part.preferredInstrument, gm: part.gmProgram)
+        var trackID: UUID?
+        edit { p in
+            let track = p.addTrack(name: "IA · " + part.displayName, color: part.color, role: .instrument)
+            guard let i = p.trackIndex(track.id) else { return }
+            p.tracks[i].instrument = instrument
+            p.tracks[i].midiProgram = program
+            p.tracks[i].input = .off
+            for clip in clips { p.addMIDIClip(clip, toTrack: track.id) }
+            trackID = track.id
+        }
+        guard let trackID else { return }
+        ideaTracks[part] = trackID
+        ideaSeeds[part] = seed
+        if instrument.name.contains("WorshipKeys"), let preset = part.startingSound {
+            applyStartingSound(trackID: trackID, preset: preset)
+        }
+        selectedTrackID = trackID
+        refreshLiveMIDI()
+        statusMessage = String(format: tr("%@ agregado: escúchalo y edítalo como cualquier MIDI"), part.displayName)
+        clearStatusSoon()
+    }
+
+    /// Otra variante de la parte (otra semilla) en el mismo lugar; lo de afuera del rango queda igual.
+    func regenerateIdea(_ part: ArrangementPart, range: IdeasRange, energy: ArrangementEnergy) {
+        guard let analysis = ideasAnalysis, let trackID = ideaTracks[part], project.trackIndex(trackID) != nil else { return }
+        let bars = ideaBars(range, analysis: analysis)
+        let spb = analysis.secondsPerBar
+        let from = Double(bars.lowerBound) * spb, to = Double(bars.upperBound) * spb
+        // Lo que hay ahora en ese tramo: la variante nueva tiene que ser distinta.
+        func signature(_ clips: [MIDIClip]) -> [[Double]] {
+            clips.map { c in c.notes.map { Double($0.pitch) * 1000 + (c.start + $0.start) } }
+        }
+        let current = signature(project.tracks.first { $0.id == trackID }?.midiClips
+            .filter { $0.start >= from - 1e-6 && $0.start < to - 1e-6 } ?? [])
+        var seed = ideaSeeds[part] ?? 1
+        var clips: [MIDIClip] = []
+        for _ in 0..<12 {
+            seed = seed &* 6364136223846793005 &+ 1442695040888963407
+            clips = ideaClips(part, analysis: analysis, bars: bars, energy: energy, seed: seed)
+            if signature(clips) != current { break }
+        }
+        ideaSeeds[part] = seed
+        edit { p in
+            guard let i = p.trackIndex(trackID) else { return }
+            p.tracks[i].midiClips.removeAll { $0.start >= from - 1e-6 && $0.start < to - 1e-6 }
+            for clip in clips { p.addMIDIClip(clip, toTrack: trackID) }
+        }
+    }
+
+    func removeIdea(_ part: ArrangementPart) {
+        guard let id = ideaTracks[part] else { return }
+        removeTrack(id)
+        ideaTracks[part] = nil
+    }
+
+    /// Escuchar la parte sola (solo de la pista).
+    func toggleIdeaSolo(_ part: ArrangementPart) {
+        guard let id = ideaTracks[part] else { return }
+        updateTrack(id) { $0.isSolo.toggle() }
+    }
+
+    func ideaTrack(_ part: ArrangementPart) -> Track? {
+        ideaTracks[part].flatMap { id in project.tracks.first { $0.id == id } }
+    }
+
+    /// Cambia el tono del proyecto al que sugieren las notas.
+    func adoptDetectedKey() {
+        guard let key = ideasAnalysis?.detectedKey else { return }
+        edit { $0.key = key.name }
+        Task { await analyzeForIdeas() }
+    }
+
+    // MARK: - Canción completa desde cero
+
+    /// Escribe la canción en este proyecto: tempo, tonalidad, secciones y una pista por parte (un ítem por sección).
+    /// Devuelve cuándo terminó de escribir; los instrumentos se cargan después, sin trabar la app.
+    func writeSong(_ plan: SongPlan, includeStrings: Bool, seed: UInt64, replacingEmptyTracks: Bool = false) async {
+        var instruments: [SongPart: PluginRef] = [:]
+        var programs: [SongPart: Int] = [:]
+        for part in SongWriter.parts(includeStrings: includeStrings) {
+            let choice = await instrumentAndProgram(preferred: part.preferredInstrument, gm: part.gmProgram)
+            instruments[part] = choice.0
+            programs[part] = choice.1
+        }
+        let sections = plan.songSections
+        var created: [(UUID, SongPart)] = []
+        edit { p in
+            if replacingEmptyTracks {
+                p.tracks.removeAll { $0.clips.isEmpty && $0.midiClips.isEmpty && $0.inserts.isEmpty }
+            }
+            p.bpm = plan.bpm
+            p.beatsPerBar = plan.beatsPerBar
+            p.key = plan.key.name
+            p.sections = sections
+            for part in SongWriter.parts(includeStrings: includeStrings) {
+                let notes = SongWriter.notes(part, plan: plan, seed: seed)
+                let track = p.addTrack(name: part.displayName, color: part.color, role: .instrument)
+                guard let i = p.trackIndex(track.id) else { continue }
+                p.tracks[i].instrument = instruments[part] ?? PluginCatalog.defaultInstrument
+                p.tracks[i].midiProgram = programs[part]
+                p.tracks[i].input = .off
+                for section in sections {
+                    let a = section.start, b = section.end
+                    let inside = notes.filter { $0.start >= a - 1e-6 && $0.start < b - 1e-6 }
+                        .map { n -> MIDINote in var m = n; m.start -= a; return m }
+                    guard !inside.isEmpty else { continue }
+                    p.addMIDIClip(MIDIClip(name: "\(part.displayName) · \(section.name)", start: a,
+                                           duration: (b - a), notes: inside), toTrack: track.id)
+                }
+                created.append((track.id, part))
+            }
+        }
+        selectedTrackID = created.first?.0
+        refreshLiveMIDI()
+        // Cada pista con un sonido que le queda (piano, pad, cuerdas…), en segundo plano.
+        for (id, part) in created where instruments[part]?.name.contains("WorshipKeys") == true {
+            if let preset = part.startingSound { applyStartingSound(trackID: id, preset: preset) }
+        }
+        if SongWriter.parts(includeStrings: includeStrings).contains(where: { $0.preferredInstrument == "WorshipKeys" })
+            && !WorshipKeysLibrary.isAvailable {
+            statusMessage = tr("WorshipKeys no encuentra su biblioteca de sonidos: melodía, piano, pad y cuerdas usan los sonidos de Apple.")
+            clearStatusSoon()
+        }
+    }
+
+    /// Instrumento para una parte y, si hace falta, su sonido General MIDI. WorshipKeys sin su biblioteca de sonidos
+    /// queda mudo: ahí (o si el plugin no está instalado) se usa el instrumento de Apple con un sonido General MIDI.
+    private func instrumentAndProgram(preferred name: String, gm: Int?) async -> (PluginRef, Int?) {
+        func apple(_ program: Int?) -> (PluginRef, Int?) {
+            var ref = PluginCatalog.defaultInstrument
+            // Que la pista diga qué suena (flauta, pad, cuerdas…), no "Piano".
+            if let program, let name = Self.generalMIDINames[program] { ref.name = "\(tr(name)) (Apple)" }
+            return (ref, program)
+        }
+        if name == "WorshipKeys" && !WorshipKeysLibrary.isAvailable { return apple(gm) }
+        let ref = await instrument(named: name)
+        return ref.name == PluginCatalog.defaultInstrument.name ? apple(gm) : (ref, nil)
+    }
+
+    /// Nombres de los sonidos General MIDI que usa el asistente.
+    static let generalMIDINames: [Int: String] = [
+        0: "Piano", 11: "Vibráfono", 33: "Bajo eléctrico", 48: "Cuerdas", 73: "Flauta", 89: "Pad cálido",
+    ]
+
+    private func instrument(named name: String) async -> PluginRef {
+        var list = PluginCatalog.cached(instruments: true) ?? []
+        if list.isEmpty { list = await PluginCatalog.load(instruments: true) }
+        let matches = list.filter { $0.name.localizedCaseInsensitiveContains(name) }
+        return (matches.first(where: { $0.format == .audioUnit }) ?? matches.first)?.makeRef() ?? PluginCatalog.defaultInstrument
+    }
+
+    /// Cuando el instrumento de la pista termina de cargar, elige uno de sus sonidos de fábrica (si lo tiene).
+    /// En WorshipKeys el pad integrado queda apagado: lo prende quien quiera.
+    func applyStartingSound(trackID: UUID, preset: String) {
+        Task { [weak self] in
+            for _ in 0..<150 {
+                guard let self else { return }
+                if let unit = self.audio.strips[trackID]?.instrument?.unit {
+                    let au = unit.auAudioUnit
+                    if let factory = au.factoryPresets?.first(where: { $0.name.localizedCaseInsensitiveCompare(preset) == .orderedSame }) {
+                        au.currentPreset = factory
+                    }
+                    if let pad = au.parameterTree?.allParameters.first(where: {
+                        $0.identifier == "pad_on" || $0.displayName.caseInsensitiveCompare("Pad on") == .orderedSame
+                    }) { pad.value = 0 }
+                    self.pluginStateChanged()
+                    return
+                }
+                try? await Task.sleep(for: .milliseconds(200))
             }
         }
     }
@@ -1362,7 +1611,7 @@ final class Session {
         } else if let id = selectedTrackID, let i = project.trackIndex(id), project.tracks[i].isInstrument {
             exportMIDI(trackID: id)
         } else {
-            errorMessage = "Selecciona un ítem MIDI o una pista de instrumento para exportar."
+            errorMessage = tr("Selecciona un ítem MIDI o una pista de instrumento para exportar.")
         }
     }
 
@@ -1373,7 +1622,7 @@ final class Session {
 
     private func saveMIDIFile(notes: [MIDINote], name: String) {
         guard !notes.isEmpty else {
-            errorMessage = "No hay notas para exportar."
+            errorMessage = tr("No hay notas para exportar.")
             return
         }
         let data = midiFileData(notes: notes, name: name)
@@ -1383,7 +1632,7 @@ final class Session {
         #if os(macOS)
         let panel = NSSavePanel()
         panel.title = "Exportar MIDI"
-        panel.message = "El archivo .mid guarda el tempo (\(Int(project.bpm.rounded())) BPM) y el compás de la canción."
+        panel.message = String(format: tr("El archivo .mid guarda el tempo (%@ BPM) y el compás de la canción."), "\(Int(project.bpm.rounded()))")
         panel.allowedContentTypes = [.midi]
         panel.nameFieldStringValue = fileName
         panel.directoryURL = exportsDir
@@ -1391,20 +1640,20 @@ final class Session {
         guard panel.runModal() == .OK, let dest = panel.url else { return }
         do {
             try data.write(to: dest, options: .atomic)
-            statusMessage = "MIDI exportado: \(dest.lastPathComponent)"
+            statusMessage = String(format: tr("MIDI exportado: %@"), "\(dest.lastPathComponent)")
             clearStatusSoon()
         } catch {
-            errorMessage = "No se pudo exportar el MIDI: \(error.localizedDescription)"
+            errorMessage = String(format: tr("No se pudo exportar el MIDI: %@"), "\(error.localizedDescription)")
         }
         #else
         let dest = exportsDir.appendingPathComponent(fileName)
         do {
             try data.write(to: dest, options: .atomic)
             lastExportURL = dest
-            statusMessage = "MIDI exportado en Exports: \(dest.lastPathComponent)"
+            statusMessage = String(format: tr("MIDI exportado en Exports: %@"), "\(dest.lastPathComponent)")
             clearStatusSoon()
         } catch {
-            errorMessage = "No se pudo exportar el MIDI: \(error.localizedDescription)"
+            errorMessage = String(format: tr("No se pudo exportar el MIDI: %@"), "\(error.localizedDescription)")
         }
         #endif
     }
@@ -1427,7 +1676,7 @@ final class Session {
                 let contents = try StandardMIDIFile.read(Data(contentsOf: source),
                                                          secondsPerBeat: project.timeline.secondsPerBeat)
                 guard !contents.notes.isEmpty else {
-                    errorMessage = "\(source.lastPathComponent) no tiene notas."
+                    errorMessage = String(format: tr("%@ no tiene notas."), "\(source.lastPathComponent)")
                     continue
                 }
                 let fileName = source.deletingPathExtension().lastPathComponent
@@ -1462,13 +1711,13 @@ final class Session {
                 selectedTrackID = target
                 selectedClipID = clipID
                 if let bpm = contents.fileBPM, abs(bpm - project.bpm) > 0.5 {
-                    statusMessage = "MIDI importado (el archivo estaba a \(Int(bpm.rounded())) BPM; se adaptó a \(Int(project.bpm.rounded())) BPM)"
+                    statusMessage = String(format: tr("MIDI importado (el archivo estaba a %@ BPM; se adaptó a %@ BPM)"), "\(Int(bpm.rounded()))", "\(Int(project.bpm.rounded()))")
                 } else {
-                    statusMessage = "MIDI importado: \(contents.notes.count) notas"
+                    statusMessage = String(format: tr("MIDI importado: %@ notas"), "\(contents.notes.count)")
                 }
                 clearStatusSoon()
             } catch {
-                errorMessage = "No se pudo importar \(source.lastPathComponent): \(error.localizedDescription)"
+                errorMessage = String(format: tr("No se pudo importar %@: %@"), "\(source.lastPathComponent)", "\(error.localizedDescription)")
             }
         }
         refreshLiveMIDI()
@@ -1585,11 +1834,24 @@ final class Session {
         pixelsPerSecond = min(600, max(6, pixelsPerSecond * factor))
     }
 
+    /// Líneas de la grilla también por encima de los clips (para ver el tempo sobre el audio).
+    var gridOverItems: Bool = UserDefaults.standard.object(forKey: "editor.gridOverItems") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(gridOverItems, forKey: "editor.gridOverItems") }
+    }
+
+    /// Elige la grilla (nil = automática según el zoom). Se guarda en el proyecto, como en REAPER.
+    func setGrid(_ division: Double?) {
+        edit(undoable: false) { $0.gridDivision = division }
+    }
+
+    func toggleGridTriplet() {
+        edit(undoable: false) { $0.gridTriplet.toggle() }
+    }
+
     /// Ajusta a la grilla visible (más fina con más zoom) si el imán está prendido.
     func snap(_ time: TimeInterval) -> TimeInterval {
         guard snapEnabled else { return max(0, time) }
-        let timeline = project.timeline
-        return timeline.snap(time, division: timeline.gridDivision(pixelsPerSecond: pixelsPerSecond))
+        return project.timeline.snap(time, division: project.gridCell(pixelsPerSecond: pixelsPerSecond))
     }
 
     /// Duración visible de la línea de tiempo (contenido + margen).

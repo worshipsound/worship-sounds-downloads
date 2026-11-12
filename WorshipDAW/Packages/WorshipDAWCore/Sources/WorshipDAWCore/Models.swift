@@ -15,30 +15,30 @@ public enum SectionKind: String, Codable, CaseIterable, Sendable {
     /// Nombre visible en español.
     public var displayName: String {
         switch self {
-        case .intro: "Intro"
-        case .verse: "Verso"
-        case .preChorus: "Pre-Coro"
-        case .chorus: "Coro"
-        case .bridge: "Puente"
-        case .interlude: "Interludio"
-        case .tag: "Tag"
-        case .vamp: "Vamp"
-        case .outro: "Final"
+        case .intro: tr("Intro")
+        case .verse: tr("Verso")
+        case .preChorus: tr("Pre-Coro")
+        case .chorus: tr("Coro")
+        case .bridge: tr("Puente")
+        case .interlude: tr("Interludio")
+        case .tag: tr("Tag")
+        case .vamp: tr("Vamp")
+        case .outro: tr("Final")
         }
     }
 
     /// Abreviatura corta para pantallas pequeñas (iPhone).
     public var shortName: String {
         switch self {
-        case .intro: "In"
-        case .verse: "V"
-        case .preChorus: "PC"
-        case .chorus: "C"
-        case .bridge: "P"
-        case .interlude: "Int"
-        case .tag: "T"
-        case .vamp: "Vp"
-        case .outro: "F"
+        case .intro: tr("In")
+        case .verse: tr("V")
+        case .preChorus: tr("PC")
+        case .chorus: tr("C")
+        case .bridge: tr("P")
+        case .interlude: tr("Int")
+        case .tag: tr("T")
+        case .vamp: tr("Vp")
+        case .outro: tr("F")
         }
     }
 
@@ -125,12 +125,12 @@ public enum ClipChannelMode: String, Codable, CaseIterable, Sendable {
 
     public var displayName: String {
         switch self {
-        case .normal: "Original (sin cambios)"
-        case .mono: "Estéreo → mono (mezcla L+R)"
-        case .left: "Mono: solo canal izquierdo"
-        case .right: "Mono: solo canal derecho"
-        case .swap: "Invertir izquierda / derecha"
-        case .wide: "Mono → estéreo (ensanchar)"
+        case .normal: tr("Original (sin cambios)")
+        case .mono: tr("Estéreo → mono (mezcla L+R)")
+        case .left: tr("Mono: solo canal izquierdo")
+        case .right: tr("Mono: solo canal derecho")
+        case .swap: tr("Invertir izquierda / derecha")
+        case .wide: tr("Mono → estéreo (ensanchar)")
         }
     }
 
@@ -261,10 +261,10 @@ public enum TrackRole: String, Codable, CaseIterable, Sendable {
 
     public var displayName: String {
         switch self {
-        case .audio: "Audio"
-        case .guide: "Guía"
-        case .instrument: "Instrumento (MIDI)"
-        case .bus: "Envío (bus)"
+        case .audio: tr("Audio")
+        case .guide: tr("Guía")
+        case .instrument: tr("Instrumento (MIDI)")
+        case .bus: tr("Envío (bus)")
         }
     }
 }
@@ -295,17 +295,17 @@ public enum TrackInput: Codable, Hashable, Sendable {
 
     public var displayName: String {
         switch self {
-        case .off: "Sin entrada"
-        case .mono(let c): "Entrada \(c + 1)"
-        case .stereo(let c): "Entradas \(c + 1)/\(c + 2)"
+        case .off: tr("Sin entrada")
+        case .mono(let c): String(format: tr("Entrada %@"), "\(c + 1)")
+        case .stereo(let c): String(format: tr("Entradas %@/%@"), "\(c + 1)", "\(c + 2)")
         }
     }
 
     public var shortName: String {
         switch self {
         case .off: "—"
-        case .mono(let c): "In \(c + 1)"
-        case .stereo(let c): "In \(c + 1)/\(c + 2)"
+        case .mono(let c): String(format: tr("In %@"), "\(c + 1)")
+        case .stereo(let c): String(format: tr("In %@/%@"), "\(c + 1)", "\(c + 2)")
         }
     }
 
@@ -338,9 +338,9 @@ public enum MonitorMode: String, Codable, CaseIterable, Sendable {
 
     public var displayName: String {
         switch self {
-        case .off: "Apagado"
-        case .on: "Encendido"
-        case .auto: "Automático (estilo cinta)"
+        case .off: tr("Apagado")
+        case .on: tr("Encendido")
+        case .auto: tr("Automático (estilo cinta)")
         }
     }
 
@@ -381,6 +381,8 @@ public struct Track: Identifiable, Codable, Hashable, Sendable {
     public var volumeEnvelope = VolumeEnvelope()
     /// Alto de la pista en el arreglo (nil = el normal). Se cambia arrastrando el borde de abajo de la cabecera.
     public var height: Double?
+    /// Sonido General MIDI del instrumento (0 = piano, 48 = cuerdas, 89 = pad…), para instrumentos como el de Apple.
+    public var midiProgram: Int?
 
     public init(id: UUID = UUID(), name: String, color: TrackColor = .violet, role: TrackRole = .audio,
                 volumeDB: Double = 0, pan: Double = 0, isMuted: Bool = false, isSolo: Bool = false,
@@ -437,6 +439,7 @@ extension Track {
         sends = try c.decodeIfPresent([TrackSend].self, forKey: .sends) ?? []
         volumeEnvelope = try c.decodeIfPresent(VolumeEnvelope.self, forKey: .volumeEnvelope) ?? VolumeEnvelope()
         height = try c.decodeIfPresent(Double.self, forKey: .height)
+        midiProgram = try c.decodeIfPresent(Int.self, forKey: .midiProgram)
     }
 }
 
@@ -495,6 +498,10 @@ public struct Project: Identifiable, Codable, Hashable, Sendable {
     public var masterInserts: [PluginRef] = []
     /// Al cambiar el BPM, ¿se ajustan las pistas (MIDI, audio, secciones, marcadores) o solo la grilla?
     public var tempoAdjustsTracks: Bool = true
+    /// Grilla elegida, en negras (0,5 = corchea, 4 = redonda); nil = automática según el zoom (como "Grid" en REAPER).
+    public var gridDivision: Double?
+    /// Grilla en tresillos (cada celda dura 2/3).
+    public var gridTriplet: Bool = false
     public var createdAt: Date
     public var modifiedAt: Date
 
@@ -521,6 +528,12 @@ public struct Project: Identifiable, Codable, Hashable, Sendable {
     }
 
     public var timeline: Timeline { Timeline(bpm: bpm, beatsPerBar: beatsPerBar) }
+
+    /// Celda de la grilla (en negras) para un zoom: la elegida o, en automática, la que se ve cómoda.
+    public func gridCell(pixelsPerSecond pps: Double) -> Double {
+        let base = gridDivision ?? timeline.gridDivision(pixelsPerSecond: pps)
+        return gridTriplet ? base * 2 / 3 : base
+    }
 
     /// Final del contenido (clips o secciones).
     public var contentEnd: TimeInterval {
@@ -571,6 +584,8 @@ extension Project {
         masterVolumeDB = try c.decodeIfPresent(Double.self, forKey: .masterVolumeDB) ?? 0
         masterInserts = try c.decodeIfPresent([PluginRef].self, forKey: .masterInserts) ?? []
         tempoAdjustsTracks = try c.decodeIfPresent(Bool.self, forKey: .tempoAdjustsTracks) ?? true
+        gridDivision = try c.decodeIfPresent(Double.self, forKey: .gridDivision)
+        gridTriplet = try c.decodeIfPresent(Bool.self, forKey: .gridTriplet) ?? false
         createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
         modifiedAt = try c.decodeIfPresent(Date.self, forKey: .modifiedAt) ?? Date()
     }

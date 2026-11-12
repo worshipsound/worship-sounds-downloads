@@ -71,6 +71,7 @@ struct ArrangementView: View {
                     .frame(width: headerWidth)
                     .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
                     .clipped()
+                    .overlay(alignment: .bottom) { if !compact { trackZoomBar } }
                     .background(Theme.panel)
                     .overlay(alignment: .trailing) { Rectangle().fill(Theme.stroke).frame(width: 1) }
                 lanesScroll
@@ -108,8 +109,24 @@ struct ArrangementView: View {
                 }
                 .buttonStyle(.plain)
                 .help(session.snapEnabled
-                      ? "Imán prendido: los ítems, el cursor y los cortes van a la grilla. Clic para moverte libre."
-                      : "Imán apagado: te mueves y cortas en cualquier punto. Clic para ajustar a la grilla.")
+                      ? tr("Imán prendido: los ítems, el cursor y los cortes van a la grilla. Clic para moverte libre.")
+                      : tr("Imán apagado: te mueves y cortas en cualquier punto. Clic para ajustar a la grilla."))
+                Menu {
+                    GridMenuItems(session: session)
+                } label: {
+                    Text(GridChoice.shortLabel(session.project))
+                        .font(.system(size: 10, weight: .heavy, design: .rounded))
+                        .foregroundStyle(HW.goldHi)
+                        .lineLimit(1)
+                        .padding(.horizontal, 5)
+                        .frame(height: 20)
+                        .insetDisplay(radius: 4)
+                }
+                .menuStyle(.button)
+                .buttonStyle(.plain)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("Grilla: cada cuánto hay una línea (y adónde ajusta el imán)")
                 Button { session.followPlayhead.toggle() } label: {
                     Image(systemName: "arrow.right.to.line")
                         .foregroundStyle(session.followPlayhead ? Theme.accent : Theme.textTertiary)
@@ -130,17 +147,102 @@ struct ArrangementView: View {
     // MARK: Cabeceras
 
     private var trackHeaders: some View {
-        VStack(spacing: 0) {
-            let layout = layout
-            ForEach(Array(session.project.tracks.enumerated()), id: \.element.id) { index, track in
-                TrackHeaderView(session: session, track: track, compact: compact,
-                                onShowInspector: { onShowTrackInspector(track.id) }, layout: layout,
-                                defaultHeight: trackHeight)
-                    .frame(height: layout.height(index))
+        let layout = layout
+        return ZStack(alignment: .topLeading) {
+            VStack(spacing: 0) {
+                ForEach(Array(session.project.tracks.enumerated()), id: \.element.id) { index, track in
+                    TrackHeaderView(session: session, track: track, compact: compact,
+                                    onShowInspector: { onShowTrackInspector(track.id) }, layout: layout,
+                                    defaultHeight: trackHeight)
+                        .frame(width: headerWidth, height: layout.height(index), alignment: .leading)
+                }
+                Spacer(minLength: 0)
             }
-            Spacer(minLength: 0)
+            if !compact {
+                // Bordes para cambiar el alto: una franja sobre la línea entre pistas, por encima de las cabeceras
+                // (así se agarra igual aunque la pista esté al mínimo).
+                ForEach(Array(session.project.tracks.enumerated()), id: \.element.id) { index, track in
+                    TrackResizeHandle(session: session, track: track, defaultHeight: trackHeight)
+                        .frame(width: headerWidth)
+                        .offset(y: layout.y(index) + layout.height(index) - TrackResizeHandle.thickness / 2)
+                }
+            }
         }
+        .frame(width: headerWidth, alignment: .topLeading)
         .offset(y: -visibleRect.minY)
+    }
+
+    /// Zoom vertical: más o menos pistas a la vista (como el zoom vertical de REAPER).
+    private var trackZoomBar: some View {
+        HStack(spacing: 10) {
+            Text("Pistas")
+                .font(.system(size: 9, weight: .bold))
+                .foregroundStyle(HW.dim)
+            Spacer(minLength: 0)
+            Button { session.scaleTrackHeights(by: 1 / 1.25, defaultHeight: Double(trackHeight)) } label: {
+                Image(systemName: "rectangle.compress.vertical")
+            }
+            .help("Pistas más bajas: más pistas a la vista (⌥ + rueda)")
+            Button { session.scaleTrackHeights(by: 1.25, defaultHeight: Double(trackHeight)) } label: {
+                Image(systemName: "rectangle.expand.vertical")
+            }
+            .help("Pistas más altas (⌥ + rueda)")
+            Button { fitAllTracks() } label: { Image(systemName: "arrow.up.and.down.square") }
+                .help("Ver todas las pistas en la pantalla")
+            Button { session.edit(undoable: false) { p in for i in p.tracks.indices { p.tracks[i].height = nil } } } label: {
+                Image(systemName: "arrow.counterclockwise")
+            }
+            .help("Alto normal en todas las pistas")
+        }
+        .buttonStyle(.plain)
+        .font(.system(size: 12))
+        .foregroundStyle(Theme.textSecondary)
+        .padding(.horizontal, 10)
+        .frame(height: 24)
+        .background(Theme.panel)
+        .overlay(alignment: .top) { Rectangle().fill(Theme.stroke).frame(height: 1) }
+    }
+
+    /// Todas las pistas del mismo alto, para que entren en lo que se ve (con un mínimo para que se puedan usar).
+    private func fitAllTracks() {
+        let count = max(1, session.project.tracks.count)
+        let available = max(1, visibleRect.height - 30)
+        let h = min(Session.maxTrackHeight, max(Session.minTrackHeight, Double(available) / Double(count)))
+        session.edit(undoable: false) { p in for i in p.tracks.indices { p.tracks[i].height = h } }
+        scrollPosition.scrollTo(point: CGPoint(x: visibleRect.minX, y: 0))
+    }
+
+    // MARK: Selección con rectángulo
+
+    /// Recalcula los ítems seleccionados con el rectángulo (al mover el mouse o al desplazarse solo).
+    private func applyMarquee() {
+        guard let a = session.marqueeAnchor else { return }
+        let b = session.marqueePoint
+        let rect = CGRect(x: min(a.x, b.x), y: min(a.y, b.y), width: abs(a.x - b.x), height: abs(a.y - b.y))
+        let layout = layout
+        let first = layout.index(atY: rect.minY), last = layout.index(atY: rect.maxY)
+        session.updateMarquee(rect, from: Double(rect.minX) / pps, to: Double(rect.maxX) / pps,
+                              tracks: min(first, last)...max(first, last))
+    }
+
+    /// Si el mouse está en un borde (o afuera) mientras se selecciona, el arreglo se corre hacia ese lado.
+    private func autoscrollMarquee() {
+        guard session.marqueeAnchor != nil, visibleRect.width > 0 else { return }
+        let p = session.marqueePoint
+        let margin: CGFloat = 28
+        func speed(_ overshoot: CGFloat) -> CGFloat { min(40, max(4, overshoot / 2)) }
+        var dx: CGFloat = 0, dy: CGFloat = 0
+        if p.y > visibleRect.maxY - margin { dy = speed(p.y - (visibleRect.maxY - margin)) }
+        if p.y < visibleRect.minY + margin { dy = -speed(visibleRect.minY + margin - p.y) }
+        if p.x > visibleRect.maxX - margin { dx = speed(p.x - (visibleRect.maxX - margin)) }
+        if p.x < visibleRect.minX + margin { dx = -speed(visibleRect.minX + margin - p.x) }
+        guard dx != 0 || dy != 0 else { return }
+        let newX = min(max(0, contentWidth - visibleRect.width), max(0, visibleRect.minX + dx))
+        let newY = min(max(0, contentHeight - visibleRect.height), max(0, visibleRect.minY + dy))
+        let movedX = newX - visibleRect.minX, movedY = newY - visibleRect.minY
+        guard movedX != 0 || movedY != 0 else { return }
+        scrollPosition.scrollTo(point: CGPoint(x: newX, y: newY))
+        session.marqueePoint = CGPoint(x: p.x + movedX, y: p.y + movedY)
     }
 
     // MARK: Carriles
@@ -151,8 +253,9 @@ struct ArrangementView: View {
                 Color.clear.frame(width: contentWidth, height: contentHeight)
 
                 let layout = layout
-                GridCanvas(timeline: session.project.timeline, pps: pps, offsetX: visibleRect.minX,
-                           layout: layout, sections: session.project.sections)
+                GridCanvas(timeline: session.project.timeline, cell: session.project.gridCell(pixelsPerSecond: pps),
+                           pps: pps, offsetX: visibleRect.minX, layout: layout, sections: session.project.sections,
+                           drawLines: !session.gridOverItems)
                     .frame(width: max(1, visibleRect.width), height: contentHeight)
                     .offset(x: visibleRect.minX)
                     .allowsHitTesting(false)
@@ -174,6 +277,15 @@ struct ArrangementView: View {
                             .equatable()
                             .frame(width: contentWidth, height: layout.height(index))
                     }
+                }
+
+                if session.gridOverItems {
+                    // Líneas de compás y tiempo por encima del audio, para ver el tempo sobre las pistas.
+                    GridLinesCanvas(timeline: session.project.timeline, cell: session.project.gridCell(pixelsPerSecond: pps),
+                                    pps: pps, offsetX: visibleRect.minX, overItems: true)
+                        .frame(width: max(1, visibleRect.width), height: max(1, layout.total))
+                        .offset(x: visibleRect.minX)
+                        .allowsHitTesting(false)
                 }
 
                 if session.isPlaying {
@@ -228,8 +340,22 @@ struct ArrangementView: View {
             // Sigue al cursor sin que todo el arreglo dependa de su posición.
             PlayheadFollower(session: session) { playhead in followIfNeeded(playhead) }
         }
+        .onChange(of: session.marqueePoint) { _, _ in applyMarquee() }
+        .task(id: session.marqueeAnchor != nil) {
+            // Mientras se selecciona con el rectángulo: desplazamiento automático en los bordes.
+            while session.marqueeAnchor != nil, !Task.isCancelled {
+                autoscrollMarquee()
+                try? await Task.sleep(for: .milliseconds(30))
+            }
+        }
         #if os(macOS)
-        .background { FrameReader { rect, window in wheel.area = rect; wheel.window = window } }
+        .background {
+            FrameReader { rect, window in
+                wheel.area = rect
+                wheel.window = window
+                ArrangementWheelMonitor.lastArea = rect
+            }
+        }
         .onAppear { wheel.start { event, x in handleWheel(event, mouseX: x) } }
         .onDisappear { wheel.stop() }
         #endif
@@ -326,10 +452,13 @@ struct RulerCursor: View {
 
 struct GridCanvas: View {
     let timeline: Timeline
+    /// Celda de la grilla en negras.
+    let cell: Double
     let pps: Double
     let offsetX: CGFloat
     let layout: TrackLayout
     let sections: [SongSection]
+    var drawLines = true
 
     var body: some View {
         Canvas { ctx, size in
@@ -349,21 +478,105 @@ struct GridCanvas: View {
                 ctx.fill(Path(CGRect(x: x0, y: 0, width: 1, height: size.height)),
                          with: .color(section.kind.color.opacity(0.35)))
             }
-            // Líneas de la grilla: la misma a la que ajusta el imán (más fina con más zoom).
-            let division = timeline.gridDivision(pixelsPerSecond: pps)
-            let cellPx = timeline.secondsPerBeat * division * pps
-            guard cellPx > 0 else { return }
-            let first = Int(floor(Double(offsetX) / cellPx))
-            let last = Int(ceil(Double(offsetX + size.width) / cellPx))
-            guard last >= first else { return }
-            for cell in max(0, first)...max(0, last) {
-                let beats = Double(cell) * division
-                let isBar = abs(beats / Double(timeline.beatsPerBar) - (beats / Double(timeline.beatsPerBar)).rounded()) < 1e-6
-                let isBeat = abs(beats - beats.rounded()) < 1e-6
-                let x = CGFloat(Double(cell) * cellPx) - offsetX
-                ctx.fill(Path(CGRect(x: x, y: 0, width: 1, height: size.height)),
-                         with: .color(Color.white.opacity(isBar ? 0.075 : (isBeat ? 0.035 : 0.018))))
+            if drawLines {
+                GridLinesCanvas.draw(in: &ctx, size: size, timeline: timeline, cell: cell, pps: pps,
+                                     offsetX: offsetX, overItems: false)
             }
+        }
+    }
+}
+
+/// Líneas de la grilla: compás (fuerte), tiempo (media) y subdivisión (suave). Es la misma grilla a la que
+/// ajusta el imán. Si las líneas quedan muy juntas para el zoom, se dibujan solo las de tiempo o compás.
+struct GridLinesCanvas: View {
+    let timeline: Timeline
+    let cell: Double
+    let pps: Double
+    let offsetX: CGFloat
+    var overItems = false
+
+    var body: some View {
+        Canvas { ctx, size in
+            Self.draw(in: &ctx, size: size, timeline: timeline, cell: cell, pps: pps, offsetX: offsetX, overItems: overItems)
+        }
+    }
+
+    static func draw(in ctx: inout GraphicsContext, size: CGSize, timeline: Timeline, cell: Double, pps: Double,
+                     offsetX: CGFloat, overItems: Bool) {
+        let beatPx = timeline.secondsPerBeat * pps
+        guard beatPx > 0, cell > 0 else { return }
+        // No dibujar líneas a menos de 5 px: se pasa a una celda mayor (tiempo, compás…).
+        var step = cell
+        while step * beatPx < 5 { step *= 2 }
+        let stepPx = step * beatPx
+        let first = Int(floor(Double(offsetX) / stepPx))
+        let last = Int(ceil(Double(offsetX + size.width) / stepPx))
+        guard last >= first else { return }
+        let bar = Double(timeline.beatsPerBar)
+        // Sobre los clips: líneas oscuras con borde claro, para que se vean sobre el audio y sobre el fondo.
+        let barColor = overItems ? Color.white.opacity(0.30) : Color.white.opacity(0.085)
+        let beatColor = overItems ? Color.white.opacity(0.15) : Color.white.opacity(0.04)
+        let subColor = overItems ? Color.white.opacity(0.07) : Color.white.opacity(0.02)
+        for i in max(0, first)...max(0, last) {
+            let beats = Double(i) * step
+            let x = CGFloat(beats * beatPx) - offsetX
+            let isBar = abs(beats / bar - (beats / bar).rounded()) < 1e-6
+            let isBeat = abs(beats - beats.rounded()) < 1e-6
+            let color = isBar ? barColor : (isBeat ? beatColor : subColor)
+            if overItems && isBar {
+                ctx.fill(Path(CGRect(x: x - 0.5, y: 0, width: 2, height: size.height)), with: .color(Color.black.opacity(0.25)))
+            }
+            ctx.fill(Path(CGRect(x: x, y: 0, width: 1, height: size.height)), with: .color(color))
+        }
+    }
+}
+
+/// Opciones de la grilla (como "Grid" en REAPER).
+enum GridChoice {
+    /// (nombre, división en negras); nil = automática.
+    static let options: [(String, Double?)] = [
+        ("Automática (según el zoom)", nil),
+        ("Compás", -1),
+        ("1/2  (blanca)", 2),
+        ("1/4  (negra)", 1),
+        ("1/8  (corchea)", 0.5),
+        ("1/16  (semicorchea)", 0.25),
+        ("1/32", 0.125),
+        ("1/64", 0.0625),
+    ]
+
+    static func shortLabel(_ project: Project) -> String {
+        let base: String
+        switch project.gridDivision {
+        case nil: base = tr("Auto")
+        case let d? where abs(d - Double(project.beatsPerBar)) < 1e-9: base = tr("Compás")
+        case let d?:
+            let denominator = Int((4 / d).rounded())
+            base = "1/\(denominator)"
+        }
+        return project.gridTriplet ? base + "T" : base
+    }
+}
+
+struct GridMenuItems: View {
+    let session: Session
+
+    var body: some View {
+        let current = session.project.gridDivision
+        ForEach(Array(GridChoice.options.enumerated()), id: \.offset) { _, option in
+            let value = option.1.map { $0 < 0 ? Double(session.project.beatsPerBar) : $0 }
+            Button {
+                session.setGrid(value)
+            } label: {
+                if current == value { Label(tr(option.0), systemImage: "checkmark") } else { Text(tr(option.0)) }
+            }
+        }
+        Divider()
+        Button { session.toggleGridTriplet() } label: {
+            if session.project.gridTriplet { Label("Tresillos", systemImage: "checkmark") } else { Text("Tresillos") }
+        }
+        Button { session.gridOverItems.toggle() } label: {
+            if session.gridOverItems { Label("Líneas sobre los clips", systemImage: "checkmark") } else { Text("Líneas sobre los clips") }
         }
     }
 }
@@ -451,7 +664,7 @@ struct MagnetIcon: View {
             ctx.fill(Path(CGRect(x: rect.minX, y: rect.minY, width: thick, height: tip)), with: .color(isOn ? Color.white : HW.faint))
             ctx.fill(Path(CGRect(x: rect.maxX - thick, y: rect.minY, width: thick, height: tip)), with: .color(isOn ? Color.white : HW.faint))
         }
-        .accessibilityLabel(isOn ? "Imán prendido" : "Imán apagado")
+        .accessibilityLabel(isOn ? tr("Imán prendido") : tr("Imán apagado"))
     }
 }
 
@@ -459,6 +672,8 @@ struct MagnetIcon: View {
 /// Rueda del mouse sobre las pistas (zoom como en REAPER). Solo actúa con el mouse encima del arreglo.
 @MainActor
 final class ArrangementWheelMonitor {
+    /// Zona de las pistas en coordenadas de la ventana (la usa también la prueba automática).
+    static var lastArea: CGRect = .zero
     var area: CGRect = .zero
     weak var window: NSWindow?
     private var monitor: Any?
@@ -548,7 +763,7 @@ struct TimelineHeader: View {
                 .frame(height: ArrangementView.rulerHeight)
         }
         .background(Theme.panel)
-        .alert(renamingMarker != nil ? "Renombrar marcador" : "Renombrar sección", isPresented: Binding(
+        .alert(renamingMarker != nil ? tr("Renombrar marcador") : tr("Renombrar sección"), isPresented: Binding(
             get: { renamingSection != nil || renamingMarker != nil },
             set: { if !$0 { renamingSection = nil; renamingMarker = nil } })) {
             TextField("Nombre", text: $renameText)

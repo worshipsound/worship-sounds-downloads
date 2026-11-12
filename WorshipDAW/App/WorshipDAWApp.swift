@@ -76,6 +76,12 @@ struct WorshipDAWApp: App {
                 Button("Insertar marcador   (M)") { app.session?.insertMarker() }
             }
             CommandMenu("Pista") {
+                Button("Crear canción con IA…") { NotificationCenter.default.post(name: .worshipNewAISong, object: nil) }
+                    .disabled(app.session == nil)
+                Button("Ideas para el arreglo…") { app.session?.showIdeas = true }
+                    .keyboardShortcut("i", modifiers: [.command, .shift])
+                    .disabled(app.session == nil)
+                Divider()
                 Button("Insertar pista nueva") { app.session?.addTrack() }
                     .keyboardShortcut("t", modifiers: .command)
                     .disabled(app.session == nil)

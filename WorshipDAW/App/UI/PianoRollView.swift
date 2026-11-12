@@ -19,10 +19,10 @@ struct PianoRollView: View {
         var id: String { rawValue }
         var label: String {
             switch self {
-            case .select: "Seleccionar"
-            case .draw: "Dibujar"
+            case .select: tr("Seleccionar")
+            case .draw: tr("Dibujar")
             #if os(iOS)
-            case .hand: "Mover vista"
+            case .hand: tr("Mover vista")
             #endif
             }
         }
@@ -164,7 +164,7 @@ struct PianoRollView: View {
                 }
                 .buttonStyle(.bordered)
                 .help("Guardar este ítem como archivo .mid")
-                Button(closeLabel) { closeEditor() }
+                Button(tr(closeLabel)) { closeEditor() }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.cancelAction)
             }
@@ -217,8 +217,9 @@ struct PianoRollView: View {
 
                 Spacer(minLength: 0)
 
-                Text(selection.isEmpty ? "Sin selección: se aplica a todas las notas"
-                                       : "\(selection.count) seleccionada\(selection.count == 1 ? "" : "s")")
+                Text(selection.isEmpty ? tr("Sin selección: se aplica a todas las notas")
+                                       : String(format: tr(selection.count == 1 ? "%@ seleccionada" : "%@ seleccionadas"),
+                                                "\(selection.count)"))
                     .font(.system(size: 11))
                     .foregroundStyle(Theme.textTertiary)
                     .lineLimit(1)
@@ -241,9 +242,9 @@ struct PianoRollView: View {
     }
 
     private func transposeButton(_ title: String, _ semitones: Int, help: String) -> some View {
-        Button(title) { state.transpose(semitones) }
+        Button(tr(title)) { state.transpose(semitones) }
             .buttonStyle(.bordered)
-            .help(help)
+            .help(tr(help))
     }
 
     // MARK: - Editor

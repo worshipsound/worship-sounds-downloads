@@ -1,5 +1,8 @@
 import SwiftUI
 import WorshipDAWCore
+#if os(macOS)
+import AppKit
+#endif
 
 /// Cuánto muestra cada canal según la altura disponible del mezclador.
 enum MixerDensity: Equatable {
@@ -22,29 +25,173 @@ struct MixerView: View {
     @Bindable var session: Session
     let midi: MIDIManager
 
+    /// Zoom del mezclador: más chico = más canales a la vista.
+    @AppStorage("mixer.zoom") private var zoom: Double = 1
+    @State private var scrollPosition = ScrollPosition(edge: .leading)
+    @State private var scrollGeometry = MixerScrollGeometry()
+    #if os(macOS)
+    @State private var wheel = ArrangementWheelMonitor()
+    #endif
+
+    static let stripPitch: CGFloat = 100      // ancho de cada canal (92) + separación (8)
+    /// Zona de los canales y desplazamiento (los usa la prueba automática).
+    static var lastArea: CGRect = .zero
+    static var lastGeometry = MixerScrollGeometry()
+    static let barHeight: CGFloat = 22
+    static let zoomRange: ClosedRange<Double> = 0.55...1.3
+
     var body: some View {
         GeometryReader { geo in
-            let density = MixerDensity(stripHeight: geo.size.height - 20)
+            let z = CGFloat(zoom)
             let tracks = session.project.tracks
+            // Se arma a tamaño normal y se escala: con zoom chico entran más canales.
+            let logicalHeight = max(1, (geo.size.height - Self.barHeight) / z)
+            let logicalWidth = CGFloat(tracks.count + 1) * Self.stripPitch + 12
+            let density = MixerDensity(stripHeight: logicalHeight - 20)
             let hasSlotRow = tracks.contains { $0.isInstrument || $0.isBus }
             let names = Dictionary(uniqueKeysWithValues: tracks.map { ($0.id, $0.name) })
-            ScrollView(.horizontal) {
-                HStack(spacing: 8) {
-                    ForEach(Array(tracks.enumerated()), id: \.element.id) { index, track in
-                        ChannelStrip(session: session, track: track, index: index, midi: midi,
-                                     density: density, reserveInstrumentRow: hasSlotRow,
-                                     sendNames: track.sends.map { names[$0.destinationID] ?? "—" },
-                                     receiveCount: track.isBus ? session.project.sources(of: track.id).count : 0)
-                            .equatable()
+            VStack(spacing: 0) {
+                ScrollView(.horizontal) {
+                    HStack(spacing: 8) {
+                        ForEach(Array(tracks.enumerated()), id: \.element.id) { index, track in
+                            ChannelStrip(session: session, track: track, index: index, midi: midi,
+                                         density: density, reserveInstrumentRow: hasSlotRow,
+                                         sendNames: track.sends.map { names[$0.destinationID] ?? "—" },
+                                         receiveCount: track.isBus ? session.project.sources(of: track.id).count : 0)
+                                .equatable()
+                        }
+                        MasterStrip(session: session, midi: midi, density: density)
                     }
-                    MasterStrip(session: session, midi: midi, density: density)
+                    .padding(10)
+                    .frame(width: logicalWidth, height: logicalHeight, alignment: .topLeading)
+                    .scaleEffect(z, anchor: .topLeading)
+                    .frame(width: logicalWidth * z, height: logicalHeight * z, alignment: .topLeading)
                 }
-                .padding(10)
-                .frame(height: geo.size.height)
+                .scrollIndicators(.never)
+                .scrollPosition($scrollPosition)
+                .onScrollGeometryChange(for: MixerScrollGeometry.self) { g in
+                    MixerScrollGeometry(offset: g.contentOffset.x, content: g.contentSize.width, viewport: g.containerSize.width)
+                } action: { _, g in
+                    scrollGeometry = g
+                    Self.lastGeometry = g
+                }
+                #if os(macOS)
+                .background {
+                    FrameReader { rect, window in
+                        wheel.area = rect
+                        wheel.window = window
+                        Self.lastArea = rect
+                    }
+                }
+                #endif
+                MixerBottomBar(zoom: $zoom, geometry: scrollGeometry) { x in
+                    scrollPosition.scrollTo(x: x)
+                }
+                .frame(height: Self.barHeight)
             }
-            .scrollIndicators(.visible)
         }
         .background(Theme.background)
+        #if os(macOS)
+        .onAppear { wheel.start { event, _ in handleWheel(event) } }
+        .onDisappear { wheel.stop() }
+        #endif
+    }
+
+    #if os(macOS)
+    /// Rueda del mouse sobre el mezclador: corre los canales a los lados; ⌥ o ⌘ + rueda = zoom.
+    private func handleWheel(_ event: NSEvent) -> Bool {
+        let flags = event.modifierFlags.intersection([.command, .option, .shift, .control])
+        let dy = event.scrollingDeltaY
+        if !flags.intersection([.command, .option]).isEmpty, dy != 0 {
+            let step = event.hasPreciseScrollingDeltas ? Double(dy) * 0.004 : (dy > 0 ? 0.1 : -0.1)
+            zoom = min(Self.zoomRange.upperBound, max(Self.zoomRange.lowerBound, zoom + step))
+            return true
+        }
+        // Rueda vertical (o con ⇧): se convierte en desplazamiento horizontal. El trackpad hacia los lados ya funciona solo.
+        guard abs(dy) > abs(event.scrollingDeltaX) else { return false }
+        let amount = event.hasPreciseScrollingDeltas ? dy : dy * 24
+        let g = scrollGeometry
+        let x = min(max(0, g.content - g.viewport), max(0, g.offset - amount))
+        scrollPosition.scrollTo(x: x)
+        return true
+    }
+    #endif
+}
+
+/// Posición del desplazamiento horizontal del mezclador.
+struct MixerScrollGeometry: Equatable {
+    var offset: CGFloat = 0
+    var content: CGFloat = 0
+    var viewport: CGFloat = 0
+}
+
+/// Barra de abajo del mezclador: zoom (más o menos canales a la vista) y barra para correr a los lados.
+struct MixerBottomBar: View {
+    @Binding var zoom: Double
+    let geometry: MixerScrollGeometry
+    let onScroll: (CGFloat) -> Void
+
+    @State private var dragStart: CGFloat?
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Button { zoom = max(MixerView.zoomRange.lowerBound, zoom - 0.15) } label: { Image(systemName: "minus.magnifyingglass") }
+                .buttonStyle(.plain)
+                .help("Alejar el mezclador: más canales a la vista (⌥ + rueda)")
+            Button { zoom = min(MixerView.zoomRange.upperBound, zoom + 0.15) } label: { Image(systemName: "plus.magnifyingglass") }
+                .buttonStyle(.plain)
+                .help("Acercar el mezclador: canales más grandes (⌥ + rueda)")
+            Button { zoom = 1 } label: {
+                Text("\(Int((zoom * 100).rounded())) %").font(Theme.mono(9)).frame(width: 38)
+            }
+            .buttonStyle(.plain)
+            .help("Tamaño normal")
+            scrollBar
+        }
+        .font(.system(size: 12))
+        .foregroundStyle(Theme.textSecondary)
+        .padding(.horizontal, 10)
+        .background(Color.black.opacity(0.25))
+    }
+
+    /// Barra para correr el mezclador a los lados (siempre visible, como en REAPER).
+    private var scrollBar: some View {
+        GeometryReader { g in
+            let track = g.size.width
+            let g0 = geometry
+            let maxOffset = max(0, g0.content - g0.viewport)
+            let ratio = g0.content > 0 ? min(1, g0.viewport / g0.content) : 1
+            let thumb = max(36, track * ratio)
+            let travel = max(1, track - thumb)
+            let x = maxOffset > 0 ? travel * min(1, g0.offset / maxOffset) : 0
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(Color.black.opacity(0.55))
+                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.06), lineWidth: 0.5))
+                    .frame(height: 10)
+                    .contentShape(Rectangle())
+                    .onTapGesture(coordinateSpace: .local) { location in
+                        // Clic en la barra: salta una pantalla hacia ese lado.
+                        let page = g0.viewport * 0.9
+                        onScroll(location.x < x ? max(0, g0.offset - page) : min(maxOffset, g0.offset + page))
+                    }
+                Capsule()
+                    .fill(maxOffset > 0 ? HW.gold.opacity(0.8) : HW.dim.opacity(0.4))
+                    .frame(width: thumb, height: 10)
+                    .offset(x: x)
+                    .gesture(
+                        DragGesture(minimumDistance: 0)
+                            .onChanged { d in
+                                if dragStart == nil { dragStart = g0.offset }
+                                let delta = d.translation.width / travel * maxOffset
+                                onScroll(min(maxOffset, max(0, (dragStart ?? 0) + delta)))
+                            }
+                            .onEnded { _ in dragStart = nil }
+                    )
+            }
+            .frame(maxHeight: .infinity)
+        }
+        .help("Arrastra para ver los demás canales")
     }
 }
 
@@ -116,9 +263,9 @@ struct ChannelStrip: View, Equatable {
 
             if density == .full {
                 VStack(spacing: 6) {
-                    eqKnob("Agudos", value: \.highGain, tint: Theme.accent2)
-                    eqKnob("Medios", value: \.midGain, tint: Theme.accent)
-                    eqKnob("Graves", value: \.lowGain, tint: Color(red: 1, green: 0.6, blue: 0.4))
+                    eqKnob("EQ Agudos", value: \.highGain, tint: Theme.accent2)
+                    eqKnob("EQ Medios", value: \.midGain, tint: Theme.accent)
+                    eqKnob("EQ Graves", value: \.lowGain, tint: Color(red: 1, green: 0.6, blue: 0.4))
                 }
             }
 
@@ -186,7 +333,7 @@ struct ChannelStrip: View, Equatable {
         } label: {
             HStack(spacing: 4) {
                 Image(systemName: "pianokeys").font(.system(size: 9, weight: .bold))
-                Text(track.instrument?.name ?? "Elegir instrumento")
+                Text(track.instrument?.name ?? tr("Elegir instrumento"))
                     .font(.system(size: 9.5, weight: .bold))
                     .lineLimit(1)
                 Spacer(minLength: 0)
@@ -211,7 +358,7 @@ struct ChannelStrip: View, Equatable {
         } label: {
             HStack(spacing: 4) {
                 Image(systemName: "arrow.triangle.merge").font(.system(size: 9, weight: .bold))
-                Text(receiveCount == 0 ? "Adherir pistas" : "Recibe \(receiveCount)")
+                Text(receiveCount == 0 ? tr("Adherir pistas") : String(format: tr("Recibe %@"), "\(receiveCount)"))
                     .font(.system(size: 9.5, weight: .bold))
                     .lineLimit(1)
                 Spacer(minLength: 0)
@@ -280,7 +427,7 @@ struct ChannelStrip: View, Equatable {
                     .buttonStyle(.plain)
                     .contextMenu {
                         Button("Abrir interfaz") { session.openPlugin(ref, trackID: track.id) }
-                        Button(ref.isBypassed ? "Activar" : "Bypass") { session.toggleBypass(ref.id, trackID: track.id) }
+                        Button(ref.isBypassed ? tr("Activar") : tr("Bypass")) { session.toggleBypass(ref.id, trackID: track.id) }
                         Button("Quitar", role: .destructive) { session.removeInsert(ref.id, trackID: track.id) }
                     }
                 }
@@ -373,7 +520,7 @@ struct PluginMenuItems: View {
             ForEach(track.inserts) { ref in
                 Menu(ref.isBypassed ? "\(ref.name) (bypass)" : ref.name) {
                     Button("Abrir interfaz") { session.openPlugin(ref, trackID: track.id) }
-                    Button(ref.isBypassed ? "Activar" : "Bypass") { session.toggleBypass(ref.id, trackID: track.id) }
+                    Button(ref.isBypassed ? tr("Activar") : tr("Bypass")) { session.toggleBypass(ref.id, trackID: track.id) }
                     Button("Quitar", role: .destructive) { session.removeInsert(ref.id, trackID: track.id) }
                 }
             }
@@ -474,7 +621,7 @@ struct MasterLevelModule: View {
 
     private func labelled(_ title: String, _ value: String, color: Color) -> some View {
         HStack(spacing: 4) {
-            Text(title).font(.system(size: 8, weight: .bold)).foregroundStyle(HW.dim)
+            Text(tr(title)).font(.system(size: 8, weight: .bold)).foregroundStyle(HW.dim)
             Readout(text: value + " dB", color: color, size: 9.5, minWidth: 62)
         }
     }
@@ -518,7 +665,7 @@ extension MasterStrip {
                     .buttonStyle(.plain)
                     .contextMenu {
                         Button("Abrir interfaz") { session.openPlugin(ref, trackID: Session.masterID) }
-                        Button(ref.isBypassed ? "Activar" : "Bypass") { session.toggleBypass(ref.id, trackID: Session.masterID) }
+                        Button(ref.isBypassed ? tr("Activar") : tr("Bypass")) { session.toggleBypass(ref.id, trackID: Session.masterID) }
                         Button("Quitar", role: .destructive) { session.removeInsert(ref.id, trackID: Session.masterID) }
                     }
                 }
@@ -559,8 +706,8 @@ struct MonitorButton: View {
         .buttonStyle(.plain)
         .contentShape(Rectangle())
         .help(isOn
-              ? "Te estás escuchando con los plugins de la pista (\(track.monitor.displayName), \(track.input.displayName)). Usa auriculares para que no acople."
-              : "Escucharte con los plugins de esta pista mientras tocas o cantas (arma la pista)")
+              ? String(format: tr("Te estás escuchando con los plugins de la pista (%@, %@). Usa auriculares para que no acople."), "\(track.monitor.displayName)", "\(track.input.displayName)")
+              : tr("Escucharte con los plugins de esta pista mientras tocas o cantas (arma la pista)"))
         .contextMenu {
             Section("Escuchar la entrada") {
                 ForEach(MonitorMode.allCases, id: \.self) { mode in
@@ -642,7 +789,7 @@ struct SendOptions: View {
         Button(send.isPreFader ? "Después del fader" : "Antes del fader (no sigue al volumen de la pista)") {
             session.updateSend(send.id) { $0.isPreFader.toggle() }
         }
-        Button(send.isMuted ? "Activar envío" : "Silenciar envío") { session.updateSend(send.id) { $0.isMuted.toggle() } }
+        Button(send.isMuted ? tr("Activar envío") : tr("Silenciar envío")) { session.updateSend(send.id) { $0.isMuted.toggle() } }
         Button("Nivel 0 dB") { session.updateSend(send.id) { $0.volumeDB = 0 } }
         Divider()
         Button("Ir a la pista de envío") { session.selectedTrackID = send.destinationID }
@@ -732,7 +879,7 @@ struct PluginBrowser: View {
                     }
                 }
                 let others = filtered.filter { !$0.isWorshipSounds }
-                Section(kind == .instruments ? "Instrumentos (AU y VST3)" : "Efectos (AU y VST3)") {
+                Section(kind == .instruments ? tr("Instrumentos (AU y VST3)") : tr("Efectos (AU y VST3)")) {
                     ForEach(others) { row($0) }
                     if !loaded {
                         HStack(spacing: 8) {
@@ -749,13 +896,13 @@ struct PluginBrowser: View {
                     }
                     #endif
                     if loaded && others.isEmpty {
-                        Text(kind == .instruments ? "No se encontraron instrumentos." : "No se encontraron plugins de efecto.")
+                        Text(kind == .instruments ? tr("No se encontraron instrumentos.") : tr("No se encontraron plugins de efecto."))
                             .foregroundStyle(.secondary)
                     }
                 }
             }
             .searchable(text: $query, prompt: kind == .instruments ? "Buscar instrumento" : "Buscar plugin")
-            .navigationTitle(kind == .instruments ? "Elegir instrumento" : "Agregar plugin")
+            .navigationTitle(kind == .instruments ? tr("Elegir instrumento") : tr("Agregar plugin"))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cerrar") { dismiss() }
@@ -873,7 +1020,7 @@ struct StripKey: View {
 
     var body: some View {
         Button(action: action) {
-            Text(label)
+            Text(tr(label))
                 .font(.system(size: 8.5, weight: .heavy))
                 .tracking(0.3)
                 .frame(maxWidth: .infinity)

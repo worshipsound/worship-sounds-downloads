@@ -1,6 +1,8 @@
 name: WorshipDAW
 options:
   bundleIdPrefix: com.worshipsounds
+  # La app está en español (menús del sistema incluidos); el inglés se elige en Preferencias › General.
+  developmentLanguage: es
   createIntermediateGroups: true
   deploymentTarget:
     iOS: "18.0"
@@ -14,6 +16,8 @@ settings:
     DEVELOPMENT_TEAM: ""
     CODE_SIGN_STYLE: Automatic
     ENABLE_USER_SCRIPT_SANDBOXING: YES
+    LOCALIZATION_PREFERS_STRING_CATALOGS: YES
+    SWIFT_EMIT_LOC_STRINGS: YES
 
 packages:
   WorshipDAWCore:

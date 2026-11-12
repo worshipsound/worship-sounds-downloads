@@ -64,6 +64,8 @@ final class TrackStrip {
     /// Instrumento virtual (pistas MIDI): entra al bus 2 del mezclador de entrada.
     var instrument: (ref: PluginRef, unit: AVAudioUnit)?
     var isLoadingInstrument = false
+    /// Sonido General MIDI ya enviado al instrumento.
+    var sentProgram: Int?
     let eq = AVAudioUnitEQ(numberOfBands: 3)
     let fader = AVAudioMixerNode()
     var inserts: [(ref: PluginRef, unit: AVAudioUnit)] = []
@@ -114,8 +116,8 @@ enum EngineError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .noInput: "No se encontró una entrada de audio (micrófono o interfaz)."
-        case .exportFailed(let reason): "No se pudo exportar: \(reason)"
+        case .noInput: tr("No se encontró una entrada de audio (micrófono o interfaz).")
+        case .exportFailed(let reason): String(format: tr("No se pudo exportar: %@"), tr(reason))
         }
     }
 }
@@ -221,10 +223,9 @@ final class AudioEngine {
     static func describeStartError(_ error: Error) -> String {
         let code = (error as NSError).code
         if code == -10875 || code == -10851 {
-            return "No se pudo abrir el audio: la entrada y la salida elegidas no funcionan juntas. "
-                + "En Preferencias › Audio elige la misma interfaz para entrada y salida (o \"Predeterminada\")."
+            return tr("No se pudo abrir el audio: la entrada y la salida elegidas no funcionan juntas. En Preferencias › Audio elige la misma interfaz para entrada y salida (o \"Predeterminada\").")
         }
-        return "No se pudo iniciar el audio: \(error.localizedDescription)"
+        return String(format: tr("No se pudo iniciar el audio: %@"), error.localizedDescription)
     }
 
     /// Latencia que reporta el dispositivo (para mostrarla y compensar la grabación).
@@ -256,7 +257,7 @@ final class AudioEngine {
             reportLatency()
             attachHostSyncToAllPlugins()
         } catch {
-            onError?("No se pudo iniciar el dispositivo de audio: \(error.localizedDescription)")
+            onError?(String(format: tr("No se pudo iniciar el dispositivo de audio: %@"), "\(error.localizedDescription)"))
             return
         }
         if wasPlaying, let project = latestProject { play(project: project, from: position) }
@@ -307,6 +308,7 @@ final class AudioEngine {
             apply(track: track, audible: project.isAudible(track), to: strip)
             syncInserts(trackID: track.id)
             syncInstrument(track: track, strip: strip)
+            sendProgramIfNeeded(track: track, strip: strip)
         }
         syncSends(project)
         syncMasterInserts()
@@ -384,7 +386,7 @@ final class AudioEngine {
             return true
         } catch {
             NSLog("[AudioEngine] no se pudo %@: %@", what, error.localizedDescription)
-            onError?("No se pudo \(what): \(error.localizedDescription)")
+            onError?(String(format: tr("No se pudo %@: %@"), tr(what), error.localizedDescription))
             return false
         }
     }
@@ -709,8 +711,15 @@ final class AudioEngine {
                     engine.attach(unit)
                     engine.connect(unit, to: strip.inMix, fromBus: 0, toBus: 2, format: format)
                     strip.instrument = (ref, unit)
+                    strip.sentProgram = nil
                     HostSync.shared.attach(to: unit)
                     refreshLiveMIDITargets()
+                    sendProgramIfNeeded(track: current, strip: strip)
+                    // Si ya estaba sonando, que sus notas se sumen desde ahí (si no, la pista quedaba muda hasta el próximo Play).
+                    if isPlaying, recordingFile == nil, let project = latestProject,
+                       project.tracks.first(where: { $0.id == track.id })?.midiClips.isEmpty == false {
+                        play(project: project, from: currentPosition)
+                    }
                 }
             } catch {
                 onError?(error.localizedDescription)
@@ -723,6 +732,17 @@ final class AudioEngine {
                 syncInstrument(track: current, strip: strip)
             }
         }
+    }
+
+    /// Elige el sonido General MIDI de la pista en su instrumento (en todos los canales, menos el 10 de la batería).
+    private func sendProgramIfNeeded(track: Track, strip: TrackStrip) {
+        guard let program = track.midiProgram, strip.sentProgram != program,
+              let block = strip.instrument?.unit.auAudioUnit.scheduleMIDIEventBlock else { return }
+        for channel in 0..<16 where channel != 9 {
+            RawMIDI(status: 0xC0 | UInt8(channel), data1: UInt8(clamping: max(0, min(127, program))), data2: 0)
+                .send(to: block, at: AUEventSampleTimeImmediate)
+        }
+        strip.sentProgram = program
     }
 
     /// Hace sonar una nota corta en el instrumento de la pista (al hacer clic en el piano roll).

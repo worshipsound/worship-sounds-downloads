@@ -23,6 +23,31 @@ y **una sola base de código para Mac y iPhone/iPad** (SwiftUI + AVAudioEngine).
 | **Plugins** | Audio Units y **VST3** (Mac). Cada plugin abre en su propia ventana, del tamaño real de su interfaz. Los VST3 se escanean en un proceso aparte; Preferencias › Plugins muestra el estado. |
 | **Exportar** | Mezcla a WAV 24‑bit / 48 kHz (render offline) y compartir. MIDI a `.mid` (ítem o pista, con tempo y compás). |
 
+### Ideas para el arreglo (asistente)
+
+Botón ✨ de la barra de arriba (o **Pista › Ideas para el arreglo…**, ⇧⌘I). Analiza lo trabajado —las notas MIDI y
+también el audio grabado (acordes por compás y golpes)— y propone partes: bajo, batería, pad, keys/arpegio, cuerdas y
+contracanto. Cada una respeta la tonalidad, el tempo, los acordes de cada sección y la rítmica, y crece con la energía
+de cada sección (verso suave, coro intenso, redoble antes de las partes fuertes). Se suma como pista MIDI (un ítem por
+sección) con el plugin de Worship Sounds que corresponde si está instalado; "Otra variante" la reescribe, y se edita
+en el piano roll como cualquier MIDI. El motor (`WorshipDAWCore/Arranger.swift`) corre en la app, sin internet.
+
+### Crear canción con IA (desde cero)
+
+En la pantalla de inicio, **Crear canción con IA** (o **Pista › Crear canción con IA…**): eliges tonalidad, estilo
+(balada, tiempo medio, movida), tempo y si suma cuerdas. Escribe un proyecto nuevo con Intro, Verso 1, Pre-Coro, Coro,
+Verso 2, Pre-Coro, Coro, Puente, Coro final (más intenso) y Final, y las pistas Melodía, Bajo, Batería, Piano, Pad
+(y Cuerdas): melodía en frases que preguntan y responden (el coro vuelve igual y el coro final sube), bajo con grooves
+por sección, subidas y fills, batería que se arma en el pre-coro y explota en el coro final. Todo en MIDI editable
+(`WorshipDAWCore/SongWriter.swift`). Usa WorshipBass, WorshipDrumms y WorshipKeys; si WorshipKeys no encuentra su
+biblioteca de sonidos, la melodía, el piano, el pad y las cuerdas usan los sonidos General MIDI de Apple.
+
+### Idioma
+
+La app está en español (menús incluidos). En **Preferencias › General › Idioma** se elige English (o el idioma del
+sistema); se aplica al volver a abrir la app. Los textos están en `App/Localizable.xcstrings` (la clave es el texto
+en español); los que se arman en código pasan por `tr(_:)`.
+
 ### Atajos (los de REAPER por defecto)
 
 | Tecla | Acción |

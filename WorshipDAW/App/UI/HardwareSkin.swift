@@ -198,7 +198,7 @@ struct RackModule<Content: View>: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
                 if let led { HWLED(on: led, color: ledColor, size: 6.5) }
-                Text(title.uppercased())
+                Text(tr(title).uppercased())
                     .font(HW.label(11))
                     .tracking(0.6)
                     .foregroundStyle(HW.text)
@@ -323,7 +323,7 @@ struct HWKnob: View {
                 )
                 .onTapGesture(count: 2) { if bipolar { value = 0.5 } }
             if let label {
-                Text(label)
+                Text(tr(label))
                     .font(HW.label(8.5, weight: .semibold))
                     .foregroundStyle(HW.dim)
                     .lineLimit(1)
@@ -351,7 +351,7 @@ struct MetalKey: View {
                     Image(systemName: systemImage).font(.system(size: height * 0.48, weight: .bold))
                 }
                 if let label {
-                    Text(label).font(HW.label(height * 0.45)).tracking(0.4)
+                    Text(tr(label)).font(HW.label(height * 0.45)).tracking(0.4)
                 }
             }
             .foregroundStyle(isOn ? Color.black.opacity(0.85) : HW.text.opacity(0.9))
@@ -568,7 +568,7 @@ struct HWTabStrip: View {
         HStack(spacing: 0) {
             ForEach(Array(titles.enumerated()), id: \.offset) { idx, t in
                 Button { selection = idx } label: {
-                    Text(t.uppercased())
+                    Text(tr(t).uppercased())
                         .font(HW.label(10.5, weight: idx == selection ? .bold : .semibold))
                         .tracking(0.5)
                         .foregroundStyle(idx == selection ? HW.text : HW.faint)

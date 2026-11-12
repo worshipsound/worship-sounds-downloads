@@ -55,7 +55,7 @@ struct BrowserSidebar: View {
             row(id: entry.url.path, icon: "music.note", title: entry.name,
                 detail: "\(Int(entry.bpm.rounded())) · \(entry.key)", highlighted: isOpen)
                 .onTapGesture(count: 2) { if !isOpen { app.open(entry.url) } }
-                .help(isOpen ? "Canción abierta" : "Doble clic para abrir \(entry.name)")
+                .help(isOpen ? tr("Canción abierta") : String(format: tr("Doble clic para abrir %@"), "\(entry.name)"))
         }
     }
 
@@ -107,7 +107,7 @@ struct BrowserSidebar: View {
         HStack(spacing: 6) {
             Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)).foregroundStyle(HW.faint)
             Image(systemName: "folder.fill").font(.system(size: 11)).foregroundStyle(HW.gold.opacity(0.85))
-            Text(title.uppercased()).font(.system(size: 10.5, weight: .bold)).tracking(0.4).foregroundStyle(HW.text)
+            Text(tr(title).uppercased()).font(.system(size: 10.5, weight: .bold)).tracking(0.4).foregroundStyle(HW.text)
             Spacer(minLength: 4)
             Text("\(count)").font(.system(size: 9.5, weight: .semibold, design: .monospaced)).foregroundStyle(HW.faint)
         }
@@ -199,7 +199,7 @@ struct PluginBrowserPanel: View {
                 Image(systemName: isOpen ? "chevron.down" : "chevron.right")
                     .font(.system(size: 8, weight: .bold)).foregroundStyle(HW.faint).frame(width: 9)
                 Image(systemName: "folder.fill").font(.system(size: 11)).foregroundStyle(HW.gold.opacity(0.85))
-                Text(title.uppercased()).font(.system(size: 10.5, weight: .bold)).tracking(0.4).foregroundStyle(HW.text)
+                Text(tr(title).uppercased()).font(.system(size: 10.5, weight: .bold)).tracking(0.4).foregroundStyle(HW.text)
                 Spacer(minLength: 4)
                 Text("\(shown.count)").font(.system(size: 9.5, weight: .semibold, design: .monospaced)).foregroundStyle(HW.faint)
             }
@@ -235,10 +235,10 @@ struct PluginBrowserPanel: View {
         .onTapGesture(count: 2) { add(plugin, instrument: isInstrument) }
         .simultaneousGesture(TapGesture().onEnded { selected = plugin.id })
         .help(isInstrument
-              ? "\(plugin.manufacturerName). Doble clic: instrumento de la pista seleccionada"
-              : "\(plugin.manufacturerName). Doble clic: agregarlo a la pista seleccionada")
+              ? String(format: tr("%@. Doble clic: instrumento de la pista seleccionada"), "\(plugin.manufacturerName)")
+              : String(format: tr("%@. Doble clic: agregarlo a la pista seleccionada"), "\(plugin.manufacturerName)"))
         .contextMenu {
-            Button(isInstrument ? "Usar en la pista seleccionada" : "Agregar a la pista seleccionada") { add(plugin, instrument: isInstrument) }
+            Button(isInstrument ? tr("Usar en la pista seleccionada") : tr("Agregar a la pista seleccionada")) { add(plugin, instrument: isInstrument) }
                 .disabled(session.selectedTrackID == nil)
             if !isInstrument {
                 Button("Agregar al master") { session.pick(plugin, for: PluginPickerRequest(trackID: Session.masterID, kind: .effects)) }
@@ -248,7 +248,7 @@ struct PluginBrowserPanel: View {
 
     private func add(_ plugin: AvailablePlugin, instrument: Bool) {
         guard let id = session.selectedTrackID else {
-            session.statusMessage = "Elige una pista para agregarle el plugin"
+            session.statusMessage = tr("Elige una pista para agregarle el plugin")
             return
         }
         session.pick(plugin, for: PluginPickerRequest(trackID: id, kind: instrument ? .instruments : .effects))

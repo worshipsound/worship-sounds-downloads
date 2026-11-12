@@ -5,15 +5,26 @@ import WorshipDAWCore
 struct HomeView: View {
     @Bindable var app: AppModel
     @State private var showNew = false
+    @State private var showAISong = false
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
                 header
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("Empezar")
-                        .font(Theme.display(13, weight: .bold))
-                        .foregroundStyle(Theme.textSecondary)
+                    HStack {
+                        Text("Empezar")
+                            .font(Theme.display(13, weight: .bold))
+                            .foregroundStyle(Theme.textSecondary)
+                        Spacer()
+                        Button { showAISong = true } label: {
+                            Label("Crear canción con IA", systemImage: "wand.and.stars")
+                                .font(.system(size: 12, weight: .bold))
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(HW.gold)
+                        .help("Escribe una canción completa en MIDI: melodía, bajo, batería, piano y pad")
+                    }
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 200), spacing: 12)], spacing: 12) {
                         ForEach(ProjectTemplate.allCases) { template in
                             TemplateCard(template: template) {
@@ -62,6 +73,7 @@ struct HomeView: View {
             }
             .ignoresSafeArea()
         )
+        .sheet(isPresented: $showAISong) { NewAISongView(app: app) }
         .sheet(isPresented: $showNew) {
             NewProjectSheet(app: app)
         }

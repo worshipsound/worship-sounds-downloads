@@ -33,7 +33,8 @@ public struct MIDINote: Identifiable, Codable, Hashable, Sendable {
     /// Nombre de la nota en notación latina: Do4 = 60.
     public static func name(for pitch: Int) -> String {
         let names = ["Do", "Do#", "Re", "Re#", "Mi", "Fa", "Fa#", "Sol", "Sol#", "La", "La#", "Si"]
-        return names[((pitch % 12) + 12) % 12] + "\(pitch / 12 - 1)"
+        // En inglés: C, C#, D… (la clave es el nombre en español).
+        return tr(names[((pitch % 12) + 12) % 12]) + "\(pitch / 12 - 1)"
     }
 
     public static func isBlackKey(_ pitch: Int) -> Bool {

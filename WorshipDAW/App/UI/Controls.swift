@@ -41,13 +41,13 @@ struct Knob: View {
                 onBegin()
                 value = defaultValue
             }
-            Text(dragStart != nil ? format(value) : label.uppercased())
+            Text(dragStart != nil ? format(value) : tr(label).uppercased())
                 .font(.system(size: 8.5, weight: .bold))
                 .foregroundStyle(dragStart != nil ? HW.gold : HW.dim)
                 .lineLimit(1)
         }
         .accessibilityElement()
-        .accessibilityLabel(label)
+        .accessibilityLabel(tr(label))
         .accessibilityValue(format(value))
         .accessibilityAdjustableAction { direction in
             let step = (range.upperBound - range.lowerBound) / 40

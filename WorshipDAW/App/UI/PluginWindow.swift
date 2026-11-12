@@ -17,6 +17,7 @@ final class PluginWindowManager {
 
     func open(_ plugin: PluginRef, trackID: UUID, session: Session) {
         if let existing = controllers[plugin.id] {
+            // Se había cerrado (oculto): vuelve a aparecer igual, con la misma interfaz.
             existing.bringToFront()
             return
         }
@@ -37,11 +38,12 @@ final class PluginWindowManager {
             for insert in track.inserts { alive.insert(insert.id) }
             if track.isInstrument, let instrument = track.instrument { alive.insert(instrument.id) }
         }
-        for (id, controller) in controllers where !alive.contains(id) { controller.close() }
+        for (id, controller) in controllers where !alive.contains(id) { controller.dispose() }
     }
 
+    /// Al cerrar el proyecto: se descartan de verdad todas las ventanas (y las interfaces de los plugins).
     func closeAll() {
-        for controller in Array(controllers.values) { controller.close() }
+        for controller in Array(controllers.values) { controller.dispose() }
     }
 
     /// Ventana abierta de un plugin, si existe.
@@ -84,6 +86,9 @@ final class PluginWindowController: NSObject, NSWindowDelegate {
     private var loadTask: Task<Void, Never>?
     private var isAdjusting = false
     private var isClosed = false
+    /// Cerrar la ventana solo la oculta (como en REAPER): muchos plugins (Arturia, por ejemplo) no vuelven a dar
+    /// su interfaz si se les pide una segunda vez. Se descarta de verdad al quitar el plugin o cerrar el proyecto.
+    private var allowsClose = false
 
     private static let minimumContent = NSSize(width: 260, height: 140)
 
@@ -118,8 +123,23 @@ final class PluginWindowController: NSObject, NSWindowDelegate {
         window.makeKeyAndOrderFront(nil)
     }
 
+    /// Cierra la ventana (queda oculta, lista para volver a abrirse igual).
     func close() {
+        hide()
+    }
+
+    private func hide() {
+        guard window.isVisible else { return }
+        window.orderOut(nil)
+        // Lo que se ajustó en el plugin se guarda con el proyecto.
+        session?.pluginStateChanged()
+    }
+
+    /// Descarta la ventana y la interfaz del plugin.
+    func dispose() {
+        allowsClose = true
         window.close()
+        if !isClosed { windowWillClose(Notification(name: NSWindow.willCloseNotification)) }
     }
 
     var pluginHasKeyboardFocus: Bool {
@@ -272,6 +292,13 @@ final class PluginWindowController: NSObject, NSWindowDelegate {
     }
 
     // MARK: NSWindowDelegate
+
+    /// El botón rojo de la ventana oculta en vez de cerrar.
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        if allowsClose { return true }
+        hide()
+        return false
+    }
 
     func windowWillClose(_ notification: Notification) {
         guard !isClosed else { return }

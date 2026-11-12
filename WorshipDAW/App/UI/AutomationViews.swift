@@ -62,7 +62,7 @@ struct VolumeEnvelopeOverlay: View {
                 handle(point)
             }
 
-            Text(envelope.isActive ? "Volumen" : "Volumen (desactivada)")
+            Text(envelope.isActive ? tr("Volumen") : tr("Volumen (desactivada)"))
                 .font(.system(size: 9, weight: .heavy))
                 .foregroundStyle(lineColor.opacity(0.9))
                 .padding(.horizontal, 5)
@@ -167,11 +167,11 @@ struct EnvelopeMenuItems: View {
 
     var body: some View {
         Button { session.toggleEnvelopeVisible(track.id) } label: {
-            Label(track.volumeEnvelope.isVisible ? "Ocultar línea de volumen" : "Mostrar línea de volumen",
+            Label(track.volumeEnvelope.isVisible ? tr("Ocultar línea de volumen") : tr("Mostrar línea de volumen"),
                   systemImage: track.volumeEnvelope.isVisible ? "eye.slash" : "eye")
         }
         Button { session.updateEnvelope(track.id) { $0.isActive.toggle() } } label: {
-            Label(track.volumeEnvelope.isActive ? "Desactivar automatización (sin borrar)" : "Activar automatización",
+            Label(track.volumeEnvelope.isActive ? tr("Desactivar automatización (sin borrar)") : tr("Activar automatización"),
                   systemImage: track.volumeEnvelope.isActive ? "pause.circle" : "play.circle")
         }
         .disabled(track.volumeEnvelope.points.isEmpty)

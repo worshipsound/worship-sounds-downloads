@@ -1,5 +1,8 @@
 import Foundation
 import Observation
+#if os(macOS)
+import AppKit
+#endif
 import WorshipDAWCore
 
 /// Estado global de la app: biblioteca de proyectos y sesión abierta.
@@ -28,6 +31,17 @@ final class AppModel {
         store = ProjectStore(rootURL: root)
         Self.current = self
         refresh()
+        // ¿Se cerró la app la última vez mientras cargaba un plugin? Ese plugin queda desactivado y se avisa.
+        let crashed = PluginGuard.blockCrashedOnLaunch()
+        if !crashed.isEmpty {
+            errorMessage = String(format: tr("Worship DAW se cerró mientras cargaba %@. Lo desactivé para que tus proyectos abran; puedes volver a activarlo en Preferencias › Plugins."),
+                                  crashed.joined(separator: ", "))
+        }
+        #if os(macOS)
+        NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { PluginGuard.clearLoading() }
+        }
+        #endif
         midi.onAction = { [weak self] target, value in
             self?.session?.handleMIDI(target, value: value)
         }
@@ -67,13 +81,23 @@ final class AppModel {
         }
     }
 
+    /// Crea un proyecto nuevo y escribe en él una canción completa (melodía, bajo, batería, piano, pad…).
+    func createAISong(name: String, key: SongKey, bpm: Double, feel: SongFeel, includeStrings: Bool) async {
+        let seed = UInt64.random(in: 1...UInt64.max / 2)
+        let plan = SongWriter.plan(key: key, bpm: bpm, feel: feel, seed: seed)
+        create(name: name.isEmpty ? tr("Canción nueva (IA)") : name, template: .empty, bpm: plan.bpm, key: key.name,
+               beatsPerBar: plan.beatsPerBar)
+        guard let session else { return }
+        await session.writeSong(plan, includeStrings: includeStrings, seed: seed, replacingEmptyTracks: true)
+    }
+
     func open(_ url: URL) {
         do {
             let project = try ProjectStore.load(from: url)
             session?.close()
             session = Session(project: project, url: url, audioSettings: audioSettings)
         } catch {
-            errorMessage = "No se pudo abrir el proyecto: \(error.localizedDescription)"
+            errorMessage = String(format: tr("No se pudo abrir el proyecto: %@"), "\(error.localizedDescription)")
         }
     }
 

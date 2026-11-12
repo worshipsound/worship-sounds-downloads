@@ -20,37 +20,58 @@ struct TrackHeaderView: View {
     @State private var renameText = ""
     /// Arrastre vertical de la cabecera para cambiar el orden de las pistas.
     @State private var reorderOffset: CGFloat = 0
-    @State private var resizeStart: Double?
 
     private var isSelected: Bool { session.selectedTrackID == track.id }
+
+    /// Alto actual de la pista (el que se está arrastrando, si es esta).
+    private var rowHeight: CGFloat {
+        if let preview = session.trackHeightPreview, preview.id == track.id { return CGFloat(preview.height) }
+        return CGFloat(track.height ?? Double(defaultHeight))
+    }
+    /// Pista baja: sin el medidor.
+    private var isShort: Bool { !compact && rowHeight < 68 }
+    /// Pista muy baja: una sola fila (nombre, M, S, R); así nada se sale de la pista y el borde de abajo
+    /// siempre se puede agarrar para volver a agrandarla.
+    private var isTiny: Bool { !compact && rowHeight < 54 }
 
     var body: some View {
         HStack(spacing: 0) {
             RoundedRectangle(cornerRadius: 2)
                 .fill(track.color.color)
                 .frame(width: 4)
-                .padding(.vertical, 8)
+                .padding(.vertical, isTiny ? 5 : 8)
                 .shadow(color: track.color.color.opacity(0.7), radius: isSelected ? 6 : 0)
-            VStack(alignment: .leading, spacing: compact ? 5 : 7) {
+            VStack(alignment: .leading, spacing: compact || isShort ? 5 : 7) {
                 HStack(spacing: 6) {
                     Image(systemName: track.symbol)
                         .font(.system(size: compact ? 10 : 12, weight: .semibold))
                         .foregroundStyle(track.isVocalOrGuitar ? HW.gold : HW.blue)
                         .frame(width: compact ? 18 : 22, height: compact ? 18 : 22)
                         .insetDisplay(radius: 4, fill: Color(hex: 0x111317))
-                        .help(track.isBus ? "Pista de envío" : track.role.displayName)
+                        .help(track.isBus ? tr("Pista de envío") : track.role.displayName)
                     Text(track.name)
                         .font(.system(size: compact ? 12 : 13.5, weight: .semibold))
                         .foregroundStyle(isSelected ? HW.goldHi : Theme.textPrimary.opacity(0.9))
                         .lineLimit(1)
                     Spacer(minLength: 0)
+                    if isTiny {
+                        PillToggle(label: "M", isOn: track.isMuted, tint: Theme.mute, size: 18) {
+                            session.updateTrack(track.id) { $0.isMuted.toggle() }
+                        }
+                        PillToggle(label: "S", isOn: track.isSolo, tint: Theme.solo, size: 18) {
+                            session.updateTrack(track.id) { $0.isSolo.toggle() }
+                        }
+                        PillToggle(label: "R", isOn: track.isArmed, tint: Theme.record, size: 18) {
+                            session.updateTrack(track.id) { $0.isArmed.toggle() }
+                        }
+                    }
                     if track.isInstrument && !compact {
                         // Instrumento de la pista MIDI: clic para abrir su interfaz.
                         Button {
                             if let ref = track.instrument { session.openPlugin(ref, trackID: track.id) }
                             else { session.chooseInstrument(for: track.id) }
                         } label: {
-                            Text(track.instrument?.name ?? "Instrumento…")
+                            Text(track.instrument?.name ?? tr("Instrumento…"))
                                 .font(.system(size: 9, weight: .bold))
                                 .lineLimit(1)
                                 .padding(.horizontal, 6)
@@ -85,6 +106,7 @@ struct TrackHeaderView: View {
                         .help("Plugins de la pista")
                     }
                 }
+                if !isTiny {
                 HStack(spacing: 4) {
                     PillToggle(label: "M", isOn: track.isMuted, tint: Theme.mute, size: 22) {
                         session.updateTrack(track.id) { $0.isMuted.toggle() }
@@ -133,14 +155,19 @@ struct TrackHeaderView: View {
                             .frame(width: 34, alignment: .trailing)
                     }
                 }
-                TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !session.metersRunning)) { _ in
-                    MiniMeter(level: session.audio.meters.read(track.id))
+                }
+                if !isShort {
+                    TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !session.metersRunning)) { _ in
+                        MiniMeter(level: session.audio.meters.read(track.id))
+                    }
                 }
             }
             .padding(.leading, 9)
             .padding(.trailing, 10)
         }
         .frame(maxHeight: .infinity)
+        // Nada se sale de la pista (si no, tapaba el borde para estirar de la pista de arriba o de abajo).
+        .clipped()
         .background(
             LinearGradient(colors: isSelected ? [Color(hex: 0x353B43), Color(hex: 0x262A30)] : [Color(hex: 0x2A2F36), Color(hex: 0x1E2227)],
                            startPoint: .top, endPoint: .bottom)
@@ -148,7 +175,6 @@ struct TrackHeaderView: View {
         .overlay(alignment: .top) { Rectangle().fill(Color.white.opacity(0.07)).frame(height: 1) }
         .overlay(alignment: .bottom) { Rectangle().fill(Color.black).frame(height: 1) }
         .contentShape(Rectangle())
-        .overlay(alignment: .bottom) { if !compact { resizeHandle } }
         .offset(y: reorderOffset)
         .shadow(color: reorderOffset == 0 ? .clear : .black.opacity(0.6), radius: 10, y: 4)
         .zIndex(reorderOffset == 0 ? 0 : 10)
@@ -156,7 +182,6 @@ struct TrackHeaderView: View {
             // Arrastrar la cabecera hacia arriba o abajo cambia el orden de las pistas.
             DragGesture(minimumDistance: 8)
                 .onChanged { g in
-                    guard resizeStart == nil else { return }
                     if reorderOffset == 0 { session.selectedTrackID = track.id }
                     let index = session.project.trackIndex(track.id) ?? 0
                     let layout = layout ?? TrackLayout(tracks: session.project.tracks, defaultHeight: defaultHeight)
@@ -221,6 +246,11 @@ struct TrackHeaderView: View {
                 .disabled(track.clips.isEmpty || !track.inserts.contains { !$0.isBypassed })
             }
             Button { onShowInspector() } label: { Label("Inspector", systemImage: "slider.horizontal.3") }
+            Menu {
+                ForEach(TrackHeightChoice.allCases, id: \.self) { choice in
+                    Button(tr(choice.name)) { session.setTrackHeight(track.id, to: choice.height(defaultHeight)) }
+                }
+            } label: { Label("Alto de la pista", systemImage: "arrow.up.and.down") }
             Divider()
             Button { session.moveTrack(track.id, by: -1) } label: { Label("Subir pista", systemImage: "arrow.up") }
                 .disabled(session.project.tracks.first?.id == track.id)
@@ -239,28 +269,62 @@ struct TrackHeaderView: View {
     }
 }
 
-extension TrackHeaderView {
-    /// Borde de abajo de la cabecera: arrastrar para hacer la pista más alta o más baja (como en REAPER).
-    var resizeHandle: some View {
+/// Altos rápidos de una pista (clic derecho en la cabecera).
+enum TrackHeightChoice: CaseIterable {
+    case small, normal, large, huge
+
+    var name: String {
+        switch self {
+        case .small: "Chica"
+        case .normal: "Normal"
+        case .large: "Grande"
+        case .huge: "Muy grande"
+        }
+    }
+
+    func height(_ normal: CGFloat) -> Double {
+        switch self {
+        case .small: 46
+        case .normal: Double(normal)
+        case .large: 140
+        case .huge: 240
+        }
+    }
+}
+
+/// Borde para cambiar el alto de una pista (como en REAPER): arrastrar la línea de abajo de la cabecera.
+/// Doble clic: alto normal.
+struct TrackResizeHandle: View {
+    let session: Session
+    let track: Track
+    let defaultHeight: CGFloat
+
+    static let thickness: CGFloat = 12
+    @State private var start: Double?
+
+    var body: some View {
         Rectangle()
             .fill(Color.white.opacity(0.001))
-            .frame(height: 7)
+            .frame(maxWidth: .infinity)
+            .frame(height: Self.thickness)
+            .overlay {
+                if start != nil { Rectangle().fill(HW.gold.opacity(0.8)).frame(height: 2) }
+            }
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 1, coordinateSpace: .global)
                     .onChanged { g in
-                        if resizeStart == nil { resizeStart = track.height ?? Double(defaultHeight) }
-                        let h = min(Session.maxTrackHeight, max(Session.minTrackHeight, (resizeStart ?? 76) + g.translation.height))
+                        if start == nil { start = track.height ?? Double(defaultHeight) }
+                        let h = min(Session.maxTrackHeight, max(Session.minTrackHeight, (start ?? 76) + g.translation.height))
                         session.trackHeightPreview = (track.id, h)
                     }
                     .onEnded { _ in
                         if let preview = session.trackHeightPreview { session.setTrackHeight(track.id, to: preview.height) }
                         session.trackHeightPreview = nil
-                        resizeStart = nil
+                        start = nil
                     }
             )
             .onTapGesture(count: 2) {
-                // Doble clic en el borde: alto normal.
                 session.setTrackHeight(track.id, to: Double(defaultHeight))
             }
             #if os(macOS)
@@ -337,16 +401,13 @@ extension TrackLaneView {
     var marqueeGesture: some Gesture {
         DragGesture(minimumDistance: 4, coordinateSpace: .named(ArrangementView.lanesSpace))
             .onChanged { g in
-                if session.marquee == nil {
+                if session.marqueeAnchor == nil {
                     endTextEditing()
                     session.beginMarquee(adding: selectionModifierHeld())
+                    session.marqueeAnchor = g.startLocation
                 }
-                let a = g.startLocation, b = g.location
-                let rect = CGRect(x: min(a.x, b.x), y: min(a.y, b.y), width: abs(a.x - b.x), height: abs(a.y - b.y))
-                let pps = session.pixelsPerSecond
-                let first = layout.index(atY: rect.minY), last = layout.index(atY: rect.maxY)
-                session.updateMarquee(rect, from: Double(rect.minX) / pps, to: Double(rect.maxX) / pps,
-                                      tracks: min(first, last)...max(first, last))
+                // El arreglo calcula la selección (y se desplaza solo si el mouse llega a un borde).
+                session.marqueePoint = g.location
             }
             .onEnded { _ in session.endMarquee() }
     }
@@ -409,6 +470,8 @@ struct ClipView: View {
                     LinearGradient(colors: [tint.mix(.white, isSelected ? 0.22 : 0.1), tint.mix(.black, 0.22)],
                                    startPoint: .top, endPoint: .bottom)
                 )
+                // Traslúcido: se ve la grilla y el carril a través del clip.
+                .opacity(0.86)
             // franja del título
             Rectangle().fill(Color.black.opacity(0.18)).frame(height: 16)
 
@@ -583,7 +646,7 @@ struct LiveRecordingOverlay: View {
                 }
                 HStack(spacing: 4) {
                     Circle().fill(Theme.record).frame(width: 6, height: 6)
-                    Text(isInstrument ? "Grabando MIDI · \(live.notes.count) notas" : "Grabando…")
+                    Text(isInstrument ? String(format: tr("Grabando MIDI · %@ notas"), "\(live.notes.count)") : tr("Grabando…"))
                         .font(.system(size: 10, weight: .semibold, design: .rounded))
                         .lineLimit(1)
                 }
@@ -681,7 +744,7 @@ struct TrackInputMenu: View {
             Button {
                 session.updateTrack(track.id) { $0.isArmed.toggle() }
             } label: {
-                Label(track.isArmed ? "Desarmar" : "Armar para grabar MIDI", systemImage: "record.circle")
+                Label(track.isArmed ? tr("Desarmar") : tr("Armar para grabar MIDI"), systemImage: "record.circle")
             }
         } else {
             audioMenu
@@ -717,7 +780,7 @@ struct TrackInputMenu: View {
         Button {
             session.updateTrack(track.id) { $0.isArmed.toggle() }
         } label: {
-            Label(track.isArmed ? "Desarmar" : "Armar para grabar", systemImage: "record.circle")
+            Label(track.isArmed ? tr("Desarmar") : tr("Armar para grabar"), systemImage: "record.circle")
         }
     }
 
@@ -730,9 +793,9 @@ struct TrackInputMenu: View {
 
     @ViewBuilder private func label(_ text: String, _ input: TrackInput) -> some View {
         if track.input == input {
-            Label(text, systemImage: "checkmark")
+            Label(tr(text), systemImage: "checkmark")
         } else {
-            Text(text)
+            Text(tr(text))
         }
     }
 }
@@ -836,6 +899,7 @@ struct MIDIClipView: View {
             RoundedRectangle(cornerRadius: 3, style: .continuous)
                 .fill(LinearGradient(colors: [tint.mix(.white, isSelected ? 0.22 : 0.1), tint.mix(.black, 0.22)],
                                      startPoint: .top, endPoint: .bottom))
+                .opacity(0.86)
             // Mini piano roll
             Canvas { ctx, size in
                 let range = clip.pitchRange
@@ -986,7 +1050,7 @@ struct ClipContextMenu: View {
         Button {
             session.reverseClips(session.audioClipTargets(for: clip.id))
         } label: {
-            Label(clip.isReversed ? "Quitar reversa (volver al derecho)" : "Invertir (reversa)",
+            Label(clip.isReversed ? tr("Quitar reversa (volver al derecho)") : tr("Invertir (reversa)"),
                   systemImage: "arrow.uturn.backward")
         }
         Menu {
@@ -1015,14 +1079,14 @@ extension Clip {
     /// Marca en el nombre del clip cuando suena procesado.
     var processingBadge: String {
         var parts: [String] = []
-        if isReversed { parts.append("reversa") }
+        if isReversed { parts.append(tr("reversa")) }
         switch channelMode {
         case .normal: break
-        case .mono: parts.append("mono")
-        case .left: parts.append("solo izq.")
-        case .right: parts.append("solo der.")
+        case .mono: parts.append(tr("mono"))
+        case .left: parts.append(tr("solo izq."))
+        case .right: parts.append(tr("solo der."))
         case .swap: parts.append("L↔R")
-        case .wide: parts.append("estéreo ancho")
+        case .wide: parts.append(tr("estéreo ancho"))
         }
         return parts.isEmpty ? "" : "  · " + parts.joined(separator: " · ")
     }

@@ -7,6 +7,7 @@ struct PreferencesView: View {
     @State private var tab: Tab = .audio
 
     enum Tab: String, CaseIterable, Identifiable {
+        case general = "General"
         case audio = "Audio"
         case midi = "MIDI"
         case plugins = "Plugins"
@@ -14,6 +15,7 @@ struct PreferencesView: View {
         var id: String { rawValue }
         var symbol: String {
             switch self {
+            case .general: "globe"
             case .audio: "hifispeaker.2"
             case .midi: "pianokeys"
             case .plugins: "puzzlepiece.extension"
@@ -24,17 +26,20 @@ struct PreferencesView: View {
 
     var body: some View {
         TabView(selection: $tab) {
+            GeneralPreferences(app: app)
+                .tabItem { Label(tr(Tab.general.rawValue), systemImage: Tab.general.symbol) }
+                .tag(Tab.general)
             AudioPreferences(app: app)
-                .tabItem { Label(Tab.audio.rawValue, systemImage: Tab.audio.symbol) }
+                .tabItem { Label(tr(Tab.audio.rawValue), systemImage: Tab.audio.symbol) }
                 .tag(Tab.audio)
             MIDIPreferences(app: app)
-                .tabItem { Label(Tab.midi.rawValue, systemImage: Tab.midi.symbol) }
+                .tabItem { Label(tr(Tab.midi.rawValue), systemImage: Tab.midi.symbol) }
                 .tag(Tab.midi)
             PluginPreferences()
-                .tabItem { Label(Tab.plugins.rawValue, systemImage: Tab.plugins.symbol) }
+                .tabItem { Label(tr(Tab.plugins.rawValue), systemImage: Tab.plugins.symbol) }
                 .tag(Tab.plugins)
             ShortcutsReference()
-                .tabItem { Label(Tab.keys.rawValue, systemImage: Tab.keys.symbol) }
+                .tabItem { Label(tr(Tab.keys.rawValue), systemImage: Tab.keys.symbol) }
                 .tag(Tab.keys)
         }
         .macSheetFrame(width: 560, height: 520)
@@ -206,7 +211,7 @@ struct LearnRow: View {
                 Text("Esperando MIDI…").foregroundStyle(Theme.accent2)
                 Button("Cancelar") { midi.learning = nil }
             } else {
-                Text(midi.mapping(for: target)?.sourceLabel ?? "Sin asignar")
+                Text(midi.mapping(for: target)?.sourceLabel ?? tr("Sin asignar"))
                     .foregroundStyle(.secondary)
                 Button("Aprender") { midi.learning = target }
             }
@@ -242,6 +247,8 @@ struct MIDILearnBanner: View {
 // MARK: - Plugins (AU y VST3)
 
 struct PluginPreferences: View {
+    @State private var blocked = PluginGuard.blocked
+
     var body: some View {
         Form {
             Section {
@@ -249,8 +256,8 @@ struct PluginPreferences: View {
                 #if os(macOS)
                 let catalog = VST3Catalog.shared
                 LabeledContent("VST3", value: catalog.isScanning
-                               ? "Buscando… (\(catalog.plugins.count) hasta ahora)"
-                               : "\(catalog.plugins.count) (\(catalog.plugins(instruments: true).count) instrumentos)")
+                               ? String(format: tr("Buscando… (%@ hasta ahora)"), "\(catalog.plugins.count)")
+                               : String(format: tr("%@ (%@ instrumentos)"), "\(catalog.plugins.count)", "\(catalog.plugins(instruments: true).count)"))
                 HStack {
                     Text("Carpetas: /Library/Audio/Plug-Ins/VST3 y ~/Library/Audio/Plug-Ins/VST3")
                         .font(.caption)
@@ -265,13 +272,31 @@ struct PluginPreferences: View {
             } footer: {
                 Text("Los plugins VST3 se revisan en un proceso aparte: si uno falla al cargar, Worship DAW sigue funcionando. Solo se vuelven a revisar cuando instalas o actualizas un plugin.")
             }
+            if !blocked.isEmpty {
+                Section {
+                    ForEach(blocked.sorted { $0.value < $1.value }, id: \.key) { entry in
+                        HStack {
+                            Label(entry.value, systemImage: "exclamationmark.triangle")
+                            Spacer()
+                            Button("Volver a activar") {
+                                PluginGuard.unblock(entry.key)
+                                blocked = PluginGuard.blocked
+                            }
+                        }
+                    }
+                } header: {
+                    Text("Desactivados (cerraron la app al cargarse)")
+                } footer: {
+                    Text("Al reactivarlo se vuelve a cargar la próxima vez que abras un proyecto que lo use.")
+                }
+            }
             #if os(macOS)
             if !VST3Catalog.shared.failures.isEmpty {
                 Section("No se pudieron cargar") {
                     ForEach(VST3Catalog.shared.failures, id: \.name) { failure in
                         VStack(alignment: .leading, spacing: 2) {
                             Text(failure.name)
-                            Text(failure.reason).font(.caption).foregroundStyle(.secondary)
+                            Text(tr(failure.reason)).font(.caption).foregroundStyle(.secondary)
                         }
                     }
                 }
@@ -321,10 +346,10 @@ struct ShortcutsReference: View {
             Section {
                 ForEach(Self.rows, id: \.0) { row in
                     HStack {
-                        Text(row.0)
+                        Text(tr(row.0))
                             .font(Theme.mono(12, weight: .semibold))
                             .frame(width: 150, alignment: .leading)
-                        Text(row.1)
+                        Text(tr(row.1))
                     }
                 }
             } footer: {

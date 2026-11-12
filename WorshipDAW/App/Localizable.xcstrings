@@ -1,0 +1,7014 @@
+{
+  "sourceLanguage": "es",
+  "strings": {
+    " (FX)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": " (FX)"
+          }
+        }
+      }
+    },
+    " dB": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": " dB"
+          }
+        }
+      }
+    },
+    "%@ (%@ entradas)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (%@ inputs)"
+          }
+        }
+      }
+    },
+    "%@ (%@ instrumentos)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (%@ instruments)"
+          }
+        }
+      }
+    },
+    "%@ (%@ salidas)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (%@ outputs)"
+          }
+        }
+      }
+    },
+    "%@ (%lld entradas)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (%lld inputs)"
+          }
+        }
+      }
+    },
+    "%@ (%lld salidas)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (%lld outputs)"
+          }
+        }
+      }
+    },
+    "%@ (VST3 no instalado)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (VST3 not installed)"
+          }
+        }
+      }
+    },
+    "%@ BPM · %@ pistas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ BPM · %@ tracks"
+          }
+        }
+      }
+    },
+    "%@ compases": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ bars"
+          }
+        }
+      }
+    },
+    "%@ copia": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ copy"
+          }
+        }
+      }
+    },
+    "%@ copia %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ copy %@"
+          }
+        }
+      }
+    },
+    "%@ dB": {
+      "shouldTranslate": false
+    },
+    "%@ dB · arrastra para mover · ⌥ + clic para borrar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ dB · drag to move · ⌥-click to delete"
+          }
+        }
+      }
+    },
+    "%@ muestras": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ samples"
+          }
+        }
+      }
+    },
+    "%@ no ofrece una interfaz gráfica o no terminó de cargar.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ has no graphical interface or hasn't finished loading."
+          }
+        }
+      }
+    },
+    "%@ no tiene notas.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ has no notes."
+          }
+        }
+      }
+    },
+    "%@ pistas · %@ secciones": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ tracks · %@ sections"
+          }
+        }
+      }
+    },
+    "%@ seleccionada": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ selected"
+          }
+        }
+      }
+    },
+    "%@ seleccionadas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ selected"
+          }
+        }
+      }
+    },
+    "%@ · %@ compases": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · %@ bars"
+          }
+        }
+      }
+    },
+    "%@ · %@ notas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · %@ notes"
+          }
+        }
+      }
+    },
+    "%@ · %lld compases": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · %lld bars"
+          }
+        }
+      }
+    },
+    "%@ · %lld notas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · %lld notes"
+          }
+        }
+      }
+    },
+    "%@ · Toma %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · Take %@"
+          }
+        }
+      }
+    },
+    "%@ ítems copiados": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ items copied"
+          }
+        }
+      }
+    },
+    "%@ – Mezcla %@.wav": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ – Mix %@.wav"
+          }
+        }
+      }
+    },
+    "%@ — %@": {
+      "shouldTranslate": false
+    },
+    "%@. Doble clic para crear una canción nueva con esta plantilla.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@. Double-click to create a new song with this template."
+          }
+        }
+      }
+    },
+    "%@. Doble clic: agregarlo a la pista seleccionada": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@. Double-click: add it to the selected track"
+          }
+        }
+      }
+    },
+    "%@. Doble clic: instrumento de la pista seleccionada": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@. Double-click: instrument for the selected track"
+          }
+        }
+      }
+    },
+    "%lld": {
+      "shouldTranslate": false
+    },
+    "%lld %@": {
+      "shouldTranslate": false
+    },
+    "%lld BPM": {
+      "shouldTranslate": false
+    },
+    "%lld BPM · %@": {
+      "shouldTranslate": false
+    },
+    "%lld BPM · %lld pistas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld BPM · %lld tracks"
+          }
+        }
+      }
+    },
+    "%lld compases": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld bars"
+          }
+        }
+      }
+    },
+    "%lld muestras": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld samples"
+          }
+        }
+      }
+    },
+    "%lld%%": {
+      "shouldTranslate": false
+    },
+    "%lld.%lld": {
+      "shouldTranslate": false
+    },
+    "%lld/4": {
+      "shouldTranslate": false
+    },
+    "1 compás": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 bar"
+          }
+        }
+      }
+    },
+    "1/16  (semicorchea)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1/16  (sixteenth)"
+          }
+        }
+      }
+    },
+    "1/2  (blanca)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1/2  (half)"
+          }
+        }
+      }
+    },
+    "1/4  (negra)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1/4  (quarter)"
+          }
+        }
+      }
+    },
+    "1/8  (corchea)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1/8  (eighth)"
+          }
+        }
+      }
+    },
+    "100 %": {
+      "shouldTranslate": false
+    },
+    "2 compases": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2 bars"
+          }
+        }
+      }
+    },
+    "25 %": {
+      "shouldTranslate": false
+    },
+    "50 %": {
+      "shouldTranslate": false
+    },
+    "75 %": {
+      "shouldTranslate": false
+    },
+    "AU": {
+      "shouldTranslate": false
+    },
+    "Abrir el editor MIDI (ventana propia)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open the MIDI editor (its own window)"
+          }
+        }
+      }
+    },
+    "Abrir el instrumento (clic derecho para cambiarlo)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open the instrument (right-click to change it)"
+          }
+        }
+      }
+    },
+    "Abrir en el editor MIDI": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open in MIDI editor"
+          }
+        }
+      }
+    },
+    "Abrir interfaz": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open interface"
+          }
+        }
+      }
+    },
+    "Abrir la interfaz del plugin": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open the plugin interface"
+          }
+        }
+      }
+    },
+    "Acercar   (+)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zoom in   (+)"
+          }
+        }
+      }
+    },
+    "Acercar (+)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zoom in (+)"
+          }
+        }
+      }
+    },
+    "Activa el permiso de micrófono para grabar.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow microphone access to record."
+          }
+        }
+      }
+    },
+    "Activar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enable"
+          }
+        }
+      }
+    },
+    "Activar automatización": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enable automation"
+          }
+        }
+      }
+    },
+    "Activar envío": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unmute send"
+          }
+        }
+      }
+    },
+    "Acústico": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Acoustic"
+          }
+        }
+      }
+    },
+    "Adherir pistas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Attach tracks"
+          }
+        }
+      }
+    },
+    "Adherir pistas (recibe de)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Attach tracks (receives from)"
+          }
+        }
+      }
+    },
+    "Adherir todas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Attach all"
+          }
+        }
+      }
+    },
+    "Agrega secciones (Intro, Verso, Coro…) desde Estructura.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add sections (Intro, Verse, Chorus…) from Structure."
+          }
+        }
+      }
+    },
+    "Agregar a la pista seleccionada": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add to selected track"
+          }
+        }
+      }
+    },
+    "Agregar al master": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add to master"
+          }
+        }
+      }
+    },
+    "Agregar envío": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add send"
+          }
+        }
+      }
+    },
+    "Agregar plugin": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add plugin"
+          }
+        }
+      }
+    },
+    "Agregar plugin (AU)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add plugin (AU)"
+          }
+        }
+      }
+    },
+    "Agregar plugin al master (limitador, EQ, reverb general…)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add a plugin to the master (limiter, EQ, overall reverb…)"
+          }
+        }
+      }
+    },
+    "Agregar plugin al master…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add plugin to master…"
+          }
+        }
+      }
+    },
+    "Agregar plugin…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add plugin…"
+          }
+        }
+      }
+    },
+    "Agregar sección": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add section"
+          }
+        }
+      }
+    },
+    "Agudos": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Treble"
+          }
+        }
+      }
+    },
+    "Ajustando el audio al tempo…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adjusting audio to the tempo…"
+          }
+        }
+      }
+    },
+    "Ajustando el audio al tempo… %@ %%": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adjusting audio to the tempo… %@ %%"
+          }
+        }
+      }
+    },
+    "Ajustar las pistas al tempo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adjust tracks to tempo"
+          }
+        }
+      }
+    },
+    "Ajuste manual": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manual offset"
+          }
+        }
+      }
+    },
+    "Al cambiar el BPM cambian solo el tempo y la grilla; las pistas quedan donde están. Clic para que se ajuste todo.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changing the BPM changes only the tempo and grid; tracks stay where they are. Click to adjust everything."
+          }
+        }
+      }
+    },
+    "Al cambiar el BPM cambian solo el tempo, la grilla y el click; las pistas no se mueven.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changing the BPM changes only the tempo, grid and click; tracks don't move."
+          }
+        }
+      }
+    },
+    "Al cambiar el BPM se ajusta todo al tempo nuevo (MIDI, audio, secciones, marcadores). Clic para cambiar solo el tempo y la grilla.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changing the BPM adjusts everything to the new tempo (MIDI, audio, sections, markers). Click to change only the tempo and grid."
+          }
+        }
+      }
+    },
+    "Al cambiar el BPM, el MIDI, el audio (sin cambiar la afinación), las secciones y los marcadores siguen en el mismo compás.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When the BPM changes, MIDI, audio (without changing pitch), sections and markers stay on the same bar."
+          }
+        }
+      }
+    },
+    "Alarga cada nota hasta la siguiente": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Extend each note to the next one"
+          }
+        }
+      }
+    },
+    "Alejar   (−)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zoom out   (−)"
+          }
+        }
+      }
+    },
+    "Alejar (−)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zoom out (−)"
+          }
+        }
+      }
+    },
+    "Antes del fader": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pre-fader"
+          }
+        }
+      }
+    },
+    "Antes del fader (no sigue al volumen de la pista)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pre-fader (doesn't follow the track volume)"
+          }
+        }
+      }
+    },
+    "Apagado": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off"
+          }
+        }
+      }
+    },
+    "Aplicando los efectos de la pista…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Applying track effects…"
+          }
+        }
+      }
+    },
+    "Aplicar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apply"
+          }
+        }
+      }
+    },
+    "Aplicar los efectos prendidos a todo el audio de la pista": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apply active effects to all audio on the track"
+          }
+        }
+      }
+    },
+    "Aplicar los efectos prendidos de la pista": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apply the track's active effects"
+          }
+        }
+      }
+    },
+    "Aprender": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Learn"
+          }
+        }
+      }
+    },
+    "Aprender MIDI": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MIDI Learn"
+          }
+        }
+      }
+    },
+    "Aprender MIDI: volumen master": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MIDI Learn: master volume"
+          }
+        }
+      }
+    },
+    "Armada": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Armed"
+          }
+        }
+      }
+    },
+    "Armar / desarmar pista seleccionada": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arm / disarm selected track"
+          }
+        }
+      }
+    },
+    "Armar para grabar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arm for recording"
+          }
+        }
+      }
+    },
+    "Armar para grabar MIDI": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arm for MIDI recording"
+          }
+        }
+      }
+    },
+    "Arrastra para alargar o acortar el ítem": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drag to lengthen or shorten the item"
+          }
+        }
+      }
+    },
+    "Arrastra para cambiar el alto de la pista (doble clic: alto normal)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drag to change the track height (double-click: normal height)"
+          }
+        }
+      }
+    },
+    "Arrastra para cambiar la altura del mezclador": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drag to change the mixer height"
+          }
+        }
+      }
+    },
+    "Arrastra para recortar o alargar el principio del ítem": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drag to trim or extend the start of the item"
+          }
+        }
+      }
+    },
+    "Arrastra para recortar; con ⌥ estira o comprime el audio sin cambiar el tono": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drag to trim; with ⌥ stretch or compress the audio without changing pitch"
+          }
+        }
+      }
+    },
+    "Arrastrar en la regla": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drag on the ruler"
+          }
+        }
+      }
+    },
+    "Arreglo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arrange"
+          }
+        }
+      }
+    },
+    "Asignaciones": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mappings"
+          }
+        }
+      }
+    },
+    "Atajos": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shortcuts"
+          }
+        }
+      }
+    },
+    "Atajos por defecto de REAPER. En Mac, Ctrl de Windows es ⌘.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "REAPER default shortcuts. On Mac, Windows Ctrl is ⌘."
+          }
+        }
+      }
+    },
+    "Atención": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Attention"
+          }
+        }
+      }
+    },
+    "Audio": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio"
+          }
+        }
+      }
+    },
+    "Audio %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio %@"
+          }
+        }
+      }
+    },
+    "Audio Units": {
+      "shouldTranslate": false
+    },
+    "Audio del proyecto": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Project audio"
+          }
+        }
+      }
+    },
+    "Auto": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto"
+          }
+        }
+      }
+    },
+    "Automatización de volumen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volume automation"
+          }
+        }
+      }
+    },
+    "Automatización de volumen: mostrar u ocultar la línea de volumen de la pista": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volume automation: show or hide the track's volume line"
+          }
+        }
+      }
+    },
+    "Automática (según el zoom)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatic (follows zoom)"
+          }
+        }
+      }
+    },
+    "Automático (estilo cinta)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto (tape style)"
+          }
+        }
+      }
+    },
+    "BPM": {
+      "shouldTranslate": false
+    },
+    "Bajar pista": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move track down"
+          }
+        }
+      }
+    },
+    "Bajar un semitono (↓)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Down a semitone (↓)"
+          }
+        }
+      }
+    },
+    "Bajar una octava (⇧↓)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Down an octave (⇧↓)"
+          }
+        }
+      }
+    },
+    "Bajo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bass"
+          }
+        }
+      }
+    },
+    "Banda completa": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Full band"
+          }
+        }
+      }
+    },
+    "Batería": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drums"
+          }
+        }
+      }
+    },
+    "Batería, bajo, guitarras, keys, pad y voces": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drums, bass, guitars, keys, pad and vocals"
+          }
+        }
+      }
+    },
+    "Borrar todos los puntos": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete all points"
+          }
+        }
+      }
+    },
+    "Buffers chicos (64–128) bajan la latencia al grabar; buffers grandes (512–1024) dan más estabilidad al mezclar con muchos plugins.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Small buffers (64–128) lower latency when recording; large buffers (512–1024) are more stable when mixing with many plugins."
+          }
+        }
+      }
+    },
+    "Buscando plugins VST3… (la primera vez tarda un poco)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scanning VST3 plugins… (the first time takes a while)"
+          }
+        }
+      }
+    },
+    "Buscando plugins…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scanning plugins…"
+          }
+        }
+      }
+    },
+    "Buscando… (%@ hasta ahora)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scanning… (%@ so far)"
+          }
+        }
+      }
+    },
+    "Buscar dispositivos": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find devices"
+          }
+        }
+      }
+    },
+    "Buscar instrumento": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search instruments"
+          }
+        }
+      }
+    },
+    "Buscar plugin": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search plugin"
+          }
+        }
+      }
+    },
+    "Buscar plugins": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search plugins"
+          }
+        }
+      }
+    },
+    "Bypass": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bypass"
+          }
+        }
+      }
+    },
+    "C": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "C"
+          }
+        }
+      }
+    },
+    "CC %@ · canal %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CC %@ · channel %@"
+          }
+        }
+      }
+    },
+    "CPU": {
+      "shouldTranslate": false
+    },
+    "Cambiar instrumento…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change instrument…"
+          }
+        }
+      }
+    },
+    "Cambiar…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change…"
+          }
+        }
+      }
+    },
+    "Canales": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Channels"
+          }
+        }
+      }
+    },
+    "Canales de entrada": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Input channels"
+          }
+        }
+      }
+    },
+    "Cancelar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel"
+          }
+        }
+      }
+    },
+    "Canciones": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Songs"
+          }
+        }
+      }
+    },
+    "Canciones y navegador de plugins": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Songs and plugin browser"
+          }
+        }
+      }
+    },
+    "Canción": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Song"
+          }
+        }
+      }
+    },
+    "Canción abierta": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open song"
+          }
+        }
+      }
+    },
+    "Cargando %@…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loading %@…"
+          }
+        }
+      }
+    },
+    "Cargando interfaz…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loading interface…"
+          }
+        }
+      }
+    },
+    "Carpetas: /Library/Audio/Plug-Ins/VST3 y ~/Library/Audio/Plug-Ins/VST3": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folders: /Library/Audio/Plug-Ins/VST3 and ~/Library/Audio/Plug-Ins/VST3"
+          }
+        }
+      }
+    },
+    "Cerrar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close"
+          }
+        }
+      }
+    },
+    "Cerrar proyecto": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close project"
+          }
+        }
+      }
+    },
+    "Cielo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sky"
+          }
+        }
+      }
+    },
+    "Cierra y vuelve a abrir la app para ver el idioma nuevo.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close and reopen the app to see the new language."
+          }
+        }
+      }
+    },
+    "Clic derecho en R": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Right-click on R"
+          }
+        }
+      }
+    },
+    "Clic para colocar el cursor: Play (Espacio) arranca desde ahí": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Click to place the cursor: Play (Space) starts from there"
+          }
+        }
+      }
+    },
+    "Click": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Click"
+          }
+        }
+      }
+    },
+    "Click, guía y stems para domingo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Click, guide and stems for Sunday"
+          }
+        }
+      }
+    },
+    "Clips · %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clips · %@"
+          }
+        }
+      }
+    },
+    "Colocar el cursor (Play arranca desde ahí; ⇧ = sin grilla)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Place the cursor (Play starts there; ⇧ = ignore grid)"
+          }
+        }
+      }
+    },
+    "Color": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Color"
+          }
+        }
+      }
+    },
+    "Compartir mezcla": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share mix"
+          }
+        }
+      }
+    },
+    "Compartir última mezcla": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share last mix"
+          }
+        }
+      }
+    },
+    "Compensar la latencia que reporta el dispositivo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compensate the latency reported by the device"
+          }
+        }
+      }
+    },
+    "Compás": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bar"
+          }
+        }
+      }
+    },
+    "Copiar   (⌘C)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy   (⌘C)"
+          }
+        }
+      }
+    },
+    "Copiar ítems   (⌘C)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy items   (⌘C)"
+          }
+        }
+      }
+    },
+    "Coral": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Coral"
+          }
+        }
+      }
+    },
+    "Coro": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chorus"
+          }
+        }
+      }
+    },
+    "Coro 1": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Backing Vocal 1"
+          }
+        }
+      }
+    },
+    "Coro 2": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Backing Vocal 2"
+          }
+        }
+      }
+    },
+    "Coros": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Backing vocals"
+          }
+        }
+      }
+    },
+    "Cortar   (⌘X)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cut   (⌘X)"
+          }
+        }
+      }
+    },
+    "Cortar ítems   (⌘X)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cut items   (⌘X)"
+          }
+        }
+      }
+    },
+    "Crear": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create"
+          }
+        }
+      }
+    },
+    "Cuantizar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quantize"
+          }
+        }
+      }
+    },
+    "Cuantizar (seleccionadas o todas)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quantize (selected or all)"
+          }
+        }
+      }
+    },
+    "Cuantizar también el largo de las notas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Also quantize note lengths"
+          }
+        }
+      }
+    },
+    "Cuenta previa al grabar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Count-in when recording"
+          }
+        }
+      }
+    },
+    "Cuenta…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Count-in…"
+          }
+        }
+      }
+    },
+    "Desactivar automatización (sin borrar)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disable automation (keep points)"
+          }
+        }
+      }
+    },
+    "Desarmar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disarm"
+          }
+        }
+      }
+    },
+    "Deshacer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Undo"
+          }
+        }
+      }
+    },
+    "Deshacer (⌘Z)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Undo (⌘Z)"
+          }
+        }
+      }
+    },
+    "Deshacer / Rehacer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Undo / Redo"
+          }
+        }
+      }
+    },
+    "Después del fader": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Post-fader"
+          }
+        }
+      }
+    },
+    "Dibujar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Draw"
+          }
+        }
+      }
+    },
+    "Dispositivo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Device"
+          }
+        }
+      }
+    },
+    "Dispositivo MIDI": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MIDI device"
+          }
+        }
+      }
+    },
+    "Dividir en el cursor   (S)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Split at cursor   (S)"
+          }
+        }
+      }
+    },
+    "Dividir en la selección de tiempo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Split at time selection"
+          }
+        }
+      }
+    },
+    "Dividir ítems en el cursor": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Split items at cursor"
+          }
+        }
+      }
+    },
+    "Do": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "C"
+          }
+        }
+      }
+    },
+    "Do#": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "C#"
+          }
+        }
+      }
+    },
+    "Doble clic en ítem MIDI": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Double-click a MIDI item"
+          }
+        }
+      }
+    },
+    "Doble clic para abrir %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Double-click to open %@"
+          }
+        }
+      }
+    },
+    "Doble clic para ponerlo en la pista seleccionada, en el cursor": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Double-click to place it on the selected track, at the cursor"
+          }
+        }
+      }
+    },
+    "Duplicar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Duplicate"
+          }
+        }
+      }
+    },
+    "Duplicar notas seleccionadas (⌘D)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Duplicate selected notes (⌘D)"
+          }
+        }
+      }
+    },
+    "Duplicar ítem": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Duplicate item"
+          }
+        }
+      }
+    },
+    "Duración": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Length"
+          }
+        }
+      }
+    },
+    "ENTRADA": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "INPUT"
+          }
+        }
+      }
+    },
+    "EQ Agudos": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "High"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agudos"
+          }
+        }
+      }
+    },
+    "EQ Graves": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Low"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Graves"
+          }
+        }
+      }
+    },
+    "EQ Medios": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mid"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Medios"
+          }
+        }
+      }
+    },
+    "EQ de canal": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Channel EQ"
+          }
+        }
+      }
+    },
+    "Editor MIDI — %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MIDI Editor — %@"
+          }
+        }
+      }
+    },
+    "Editor MIDI: D / S": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MIDI editor: D / S"
+          }
+        }
+      }
+    },
+    "Editor MIDI: Q": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MIDI editor: Q"
+          }
+        }
+      }
+    },
+    "Editor MIDI: clic en la regla": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MIDI editor: click on the ruler"
+          }
+        }
+      }
+    },
+    "Editor MIDI: ← →": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MIDI editor: ← →"
+          }
+        }
+      }
+    },
+    "Editor MIDI: ↑ ↓ / ⇧↑ ⇧↓": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MIDI editor: ↑ ↓ / ⇧↑ ⇧↓"
+          }
+        }
+      }
+    },
+    "Efectos": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Effects"
+          }
+        }
+      }
+    },
+    "Efectos (AU y VST3)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Effects (AU and VST3)"
+          }
+        }
+      }
+    },
+    "Efectos aplicados al audio (siguen prendidos en la pista)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Effects applied to the audio (still active on the track)"
+          }
+        }
+      }
+    },
+    "Efectos aplicados; quedaron apagados en %@ para no sonar dos veces": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Effects applied; bypassed on %@ so they don't sound twice"
+          }
+        }
+      }
+    },
+    "El archivo .mid guarda el tempo (%@ BPM) y el compás de la canción.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The .mid file stores the song's tempo (%@ BPM) and time signature."
+          }
+        }
+      }
+    },
+    "El archivo MIDI está incompleto o dañado.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The MIDI file is incomplete or damaged."
+          }
+        }
+      }
+    },
+    "El archivo no es un MIDI estándar (.mid).": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file is not a standard MIDI file (.mid)."
+          }
+        }
+      }
+    },
+    "El del dispositivo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Device default"
+          }
+        }
+      }
+    },
+    "El idioma nuevo se aplica al volver a abrir Worship DAW (el proyecto se guarda antes).": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The new language applies when Worship DAW reopens (the project is saved first)."
+          }
+        }
+      }
+    },
+    "El plugin se cerró al cargarlo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The plugin crashed while loading"
+          }
+        }
+      }
+    },
+    "El ítem MIDI ya no existe": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The MIDI item no longer exists"
+          }
+        }
+      }
+    },
+    "Elegir instrumento": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose instrument"
+          }
+        }
+      }
+    },
+    "Elegir la entrada de grabación de la pista": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose the track's recording input"
+          }
+        }
+      }
+    },
+    "Elige tu interfaz de audio. En Mac usa la misma interfaz para entrada y salida para evitar desfases.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose your audio interface. On Mac use the same interface for input and output to avoid drift."
+          }
+        }
+      }
+    },
+    "Elige una pista para agregarle el plugin": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a track to add the plugin to"
+          }
+        }
+      }
+    },
+    "Eliminar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete"
+          }
+        }
+      }
+    },
+    "Eliminar   (⌫)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete   (⌫)"
+          }
+        }
+      }
+    },
+    "Eliminar marcador": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete marker"
+          }
+        }
+      }
+    },
+    "Eliminar notas seleccionadas (⌫)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete selected notes (⌫)"
+          }
+        }
+      }
+    },
+    "Eliminar pista": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete track"
+          }
+        }
+      }
+    },
+    "Eliminar punto": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete point"
+          }
+        }
+      }
+    },
+    "Eliminar ítem": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete item"
+          }
+        }
+      }
+    },
+    "Empezar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Get started"
+          }
+        }
+      }
+    },
+    "Empieza desde cero": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start from scratch"
+          }
+        }
+      }
+    },
+    "En vivo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live"
+          }
+        }
+      }
+    },
+    "Encendido": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On"
+          }
+        }
+      }
+    },
+    "English": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "English"
+          }
+        }
+      }
+    },
+    "Entrada": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Input"
+          }
+        }
+      }
+    },
+    "Entrada %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Input %@"
+          }
+        }
+      }
+    },
+    "Entrada de grabación": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recording input"
+          }
+        }
+      }
+    },
+    "Entradas %@/%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inputs %@/%@"
+          }
+        }
+      }
+    },
+    "Entradas MIDI": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MIDI inputs"
+          }
+        }
+      }
+    },
+    "Enviar a": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send to"
+          }
+        }
+      }
+    },
+    "Enviar a una pista de envío (reverb, delay…)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send to a send track (reverb, delay…)"
+          }
+        }
+      }
+    },
+    "Enviar la pista seleccionada a una pista de envío nueva": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send the selected track to a new send track"
+          }
+        }
+      }
+    },
+    "Envío": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send"
+          }
+        }
+      }
+    },
+    "Envío %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send %@"
+          }
+        }
+      }
+    },
+    "Envío (bus)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send (bus)"
+          }
+        }
+      }
+    },
+    "Envío a %@: %@ dB · %@ del fader. Arrastra para el nivel; doble clic = 0 dB.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send to %@: %@ dB · %@-fader. Drag for level; double-click = 0 dB."
+          }
+        }
+      }
+    },
+    "Envíos (%@)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sends (%@)"
+          }
+        }
+      }
+    },
+    "Envíos (%lld)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sends (%lld)"
+          }
+        }
+      }
+    },
+    "Envíos · %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sends · %@"
+          }
+        }
+      }
+    },
+    "Error": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Error"
+          }
+        }
+      }
+    },
+    "Esc": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esc"
+          }
+        }
+      }
+    },
+    "Escuchar la entrada": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Monitor input"
+          }
+        }
+      }
+    },
+    "Escucharte con los plugins de esta pista mientras tocas o cantas (arma la pista)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hear yourself through this track's plugins while you play or sing (arms the track)"
+          }
+        }
+      }
+    },
+    "Espacio": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Space"
+          }
+        }
+      }
+    },
+    "Español": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Español"
+          }
+        }
+      }
+    },
+    "Espera a que termine de ajustarse el audio al tempo nuevo para exportar.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wait for the audio to finish adjusting to the new tempo before exporting."
+          }
+        }
+      }
+    },
+    "Esperando MIDI…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for MIDI…"
+          }
+        }
+      }
+    },
+    "Este archivo MIDI usa tiempo SMPTE, que todavía no se puede importar.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This MIDI file uses SMPTE time, which can't be imported yet."
+          }
+        }
+      }
+    },
+    "Este plugin no ofrece una interfaz gráfica o aún no terminó de cargar.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This plugin has no graphical interface or hasn't finished loading."
+          }
+        }
+      }
+    },
+    "Estructura": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Structure"
+          }
+        }
+      }
+    },
+    "Estéreo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stereo"
+          }
+        }
+      }
+    },
+    "Estéreo / mono": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stereo / mono"
+          }
+        }
+      }
+    },
+    "Estéreo → mono (mezcla L+R)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stereo → mono (L+R mix)"
+          }
+        }
+      }
+    },
+    "Exportar MIDI": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export MIDI"
+          }
+        }
+      }
+    },
+    "Exportar MIDI (ítem o pista seleccionada)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export MIDI (selected item or track)"
+          }
+        }
+      }
+    },
+    "Exportar MIDI de la pista…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export track MIDI…"
+          }
+        }
+      }
+    },
+    "Exportar MIDI…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export MIDI…"
+          }
+        }
+      }
+    },
+    "Exportar de nuevo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export again"
+          }
+        }
+      }
+    },
+    "Exportar mezcla": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export mix"
+          }
+        }
+      }
+    },
+    "F": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O"
+          }
+        }
+      }
+    },
+    "FX": {
+      "shouldTranslate": false
+    },
+    "FX %lld": {
+      "shouldTranslate": false
+    },
+    "FX +": {
+      "shouldTranslate": false
+    },
+    "Fa": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "F"
+          }
+        }
+      }
+    },
+    "Fa#": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "F#"
+          }
+        }
+      }
+    },
+    "Final": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Outro"
+          }
+        }
+      }
+    },
+    "Formatos": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Formats"
+          }
+        }
+      }
+    },
+    "Frecuencia de muestreo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sample rate"
+          }
+        }
+      }
+    },
+    "General": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "General"
+          }
+        }
+      }
+    },
+    "Grabación": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recording"
+          }
+        }
+      }
+    },
+    "Grabando MIDI · %@ notas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recording MIDI · %@ notes"
+          }
+        }
+      }
+    },
+    "Grabando…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recording…"
+          }
+        }
+      }
+    },
+    "Grabar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Record"
+          }
+        }
+      }
+    },
+    "Grabar (⌘R)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Record (⌘R)"
+          }
+        }
+      }
+    },
+    "Graves": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bass"
+          }
+        }
+      }
+    },
+    "Grilla": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grid"
+          }
+        }
+      }
+    },
+    "Grilla ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grid "
+          }
+        }
+      }
+    },
+    "Grilla (como Reaper)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grid"
+          }
+        }
+      }
+    },
+    "Grilla para dibujar, mover y cuantizar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grid for drawing, moving and quantizing"
+          }
+        }
+      }
+    },
+    "Grilla: cada cuánto hay una línea (y adónde ajusta el imán)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grid: spacing between lines (and where snapping goes)"
+          }
+        }
+      }
+    },
+    "Guardar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save"
+          }
+        }
+      }
+    },
+    "Guardar este ítem como archivo .mid": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save this item as a .mid file"
+          }
+        }
+      }
+    },
+    "Guardar proyecto": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save project"
+          }
+        }
+      }
+    },
+    "Guitarra Acústica": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Acoustic Guitar"
+          }
+        }
+      }
+    },
+    "Guitarra Eléctrica": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Electric Guitar"
+          }
+        }
+      }
+    },
+    "Guitarra acústica, piano y voces": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Acoustic guitar, piano and vocals"
+          }
+        }
+      }
+    },
+    "Guitarras": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guitars"
+          }
+        }
+      }
+    },
+    "Guía": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guide"
+          }
+        }
+      }
+    },
+    "Herramienta": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tool"
+          }
+        }
+      }
+    },
+    "Idioma": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Language"
+          }
+        }
+      }
+    },
+    "Idioma del sistema": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System language"
+          }
+        }
+      }
+    },
+    "Importando %@…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Importing %@…"
+          }
+        }
+      }
+    },
+    "Importar audio o MIDI": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import audio or MIDI"
+          }
+        }
+      }
+    },
+    "Importar audio o MIDI (.mid)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import audio or MIDI (.mid)"
+          }
+        }
+      }
+    },
+    "Importar audio o MIDI (⌘I)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import audio or MIDI (⌘I)"
+          }
+        }
+      }
+    },
+    "Importar audio o MIDI…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import audio or MIDI…"
+          }
+        }
+      }
+    },
+    "Imán (ajustar a la grilla)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Snap to grid"
+          }
+        }
+      }
+    },
+    "Imán apagado": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Snap off"
+          }
+        }
+      }
+    },
+    "Imán apagado: te mueves y cortas en cualquier punto. Clic para ajustar a la grilla.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Snap off: move and cut anywhere. Click to snap to the grid."
+          }
+        }
+      }
+    },
+    "Imán prendido": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Snap on"
+          }
+        }
+      }
+    },
+    "Imán prendido: los ítems, el cursor y los cortes van a la grilla. Clic para moverte libre.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Snap on: items, cursor and cuts go to the grid. Click to move freely."
+          }
+        }
+      }
+    },
+    "In": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In"
+          }
+        }
+      }
+    },
+    "In %@": {
+      "shouldTranslate": false
+    },
+    "In %@/%@": {
+      "shouldTranslate": false
+    },
+    "Inicio / Fin": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Home / End"
+          }
+        }
+      }
+    },
+    "Insertar marcador": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Insert marker"
+          }
+        }
+      }
+    },
+    "Insertar marcador   (M)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Insert marker   (M)"
+          }
+        }
+      }
+    },
+    "Insertar pista": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Insert track"
+          }
+        }
+      }
+    },
+    "Insertar pista de envío (reverb, delay…)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Insert send track (reverb, delay…)"
+          }
+        }
+      }
+    },
+    "Insertar pista de instrumento (MIDI)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Insert instrument track (MIDI)"
+          }
+        }
+      }
+    },
+    "Insertar pista nueva": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Insert new track"
+          }
+        }
+      }
+    },
+    "Inspector": {
+      "shouldTranslate": false
+    },
+    "Instrumento": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Instrument"
+          }
+        }
+      }
+    },
+    "Instrumento %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Instrument %@"
+          }
+        }
+      }
+    },
+    "Instrumento (MIDI)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Instrument (MIDI)"
+          }
+        }
+      }
+    },
+    "Instrumentos": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Instruments"
+          }
+        }
+      }
+    },
+    "Instrumentos (AU y VST3)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Instruments (AU and VST3)"
+          }
+        }
+      }
+    },
+    "Instrumento…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Instrument…"
+          }
+        }
+      }
+    },
+    "Int": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Int"
+          }
+        }
+      }
+    },
+    "Intensidad": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Strength"
+          }
+        }
+      }
+    },
+    "Intensidad de la cuantización": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quantize strength"
+          }
+        }
+      }
+    },
+    "Interludio": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Interlude"
+          }
+        }
+      }
+    },
+    "Intro": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Intro"
+          }
+        }
+      }
+    },
+    "Invertir (reversa)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reverse"
+          }
+        }
+      }
+    },
+    "Invertir izquierda / derecha": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Swap left / right"
+          }
+        }
+      }
+    },
+    "Invirtiendo el audio": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reversing the audio"
+          }
+        }
+      }
+    },
+    "Ir a la pista de envío": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go to send track"
+          }
+        }
+      }
+    },
+    "Ir al final   (Fin)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go to end   (End)"
+          }
+        }
+      }
+    },
+    "Ir al inicio   (Inicio)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go to start   (Home)"
+          }
+        }
+      }
+    },
+    "Ir al inicio / final del proyecto": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go to project start / end"
+          }
+        }
+      }
+    },
+    "Ir al marcador 1 … 9": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go to marker 1 … 9"
+          }
+        }
+      }
+    },
+    "Keys": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keys"
+          }
+        }
+      }
+    },
+    "La": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A"
+          }
+        }
+      }
+    },
+    "La del dispositivo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Device default"
+          }
+        }
+      }
+    },
+    "La pista %@ no tiene efectos prendidos.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Track %@ has no active effects."
+          }
+        }
+      }
+    },
+    "La salida elegida no tiene entradas: para grabar o escucharte, elige en entrada y salida la misma interfaz (o \"Predeterminada\").": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The chosen output has no inputs: to record or monitor, choose the same interface for input and output (or \"Default\")."
+          }
+        }
+      }
+    },
+    "La#": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A#"
+          }
+        }
+      }
+    },
+    "Largo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Length"
+          }
+        }
+      }
+    },
+    "Largo: %@ compases": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Length: %@ bars"
+          }
+        }
+      }
+    },
+    "Largo: %lld compases": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Length: %lld bars"
+          }
+        }
+      }
+    },
+    "Latencia de salida": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Output latency"
+          }
+        }
+      }
+    },
+    "Latencia reportada (ida y vuelta)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reported latency (round trip)"
+          }
+        }
+      }
+    },
+    "Legato": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Legato"
+          }
+        }
+      }
+    },
+    "Lima": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lime"
+          }
+        }
+      }
+    },
+    "Listo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Done"
+          }
+        }
+      }
+    },
+    "Lleva las notas a la grilla (%@). Atajo: Q": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moves notes to the grid (%@). Shortcut: Q"
+          }
+        }
+      }
+    },
+    "Los de macOS (se buscan solos)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS ones (found automatically)"
+          }
+        }
+      }
+    },
+    "Los plugins VST3 se revisan en un proceso aparte: si uno falla al cargar, Worship DAW sigue funcionando. Solo se vuelven a revisar cuando instalas o actualizas un plugin.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VST3 plugins are scanned in a separate process: if one fails to load, Worship DAW keeps working. They are only rescanned when you install or update a plugin."
+          }
+        }
+      }
+    },
+    "Lápiz / seleccionar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pencil / select"
+          }
+        }
+      }
+    },
+    "Líneas sobre los clips": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lines over clips"
+          }
+        }
+      }
+    },
+    "MASTER": {
+      "shouldTranslate": false
+    },
+    "MIDI exportado en Exports: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MIDI exported to Exports: %@"
+          }
+        }
+      }
+    },
+    "MIDI exportado: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MIDI exported: %@"
+          }
+        }
+      }
+    },
+    "MIDI importado (el archivo estaba a %@ BPM; se adaptó a %@ BPM)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MIDI imported (the file was at %@ BPM; adapted to %@ BPM)"
+          }
+        }
+      }
+    },
+    "MIDI importado: %@ notas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MIDI imported: %@ notes"
+          }
+        }
+      }
+    },
+    "MIDI: %@. Se enciende cuando recibe notas o controles.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MIDI: %@. Lights up when it receives notes or controls."
+          }
+        }
+      }
+    },
+    "MIDI: no hay controladores conectados": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MIDI: no controllers connected"
+          }
+        }
+      }
+    },
+    "MIDI: todos los controladores": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MIDI: all controllers"
+          }
+        }
+      }
+    },
+    "MUTE": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MUTE"
+          }
+        }
+      }
+    },
+    "Marcador / sección anterior ([)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previous marker / section ([)"
+          }
+        }
+      }
+    },
+    "Marcador / sección siguiente (])": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next marker / section (])"
+          }
+        }
+      }
+    },
+    "Marcador anterior   ([)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previous marker   ([)"
+          }
+        }
+      }
+    },
+    "Marcador siguiente   (])": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next marker   (])"
+          }
+        }
+      }
+    },
+    "Master": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Master"
+          }
+        }
+      }
+    },
+    "Master · Volumen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Master · Volume"
+          }
+        }
+      }
+    },
+    "Media": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mid"
+          }
+        }
+      }
+    },
+    "Medios": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Media"
+          }
+        }
+      }
+    },
+    "Menta": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mint"
+          }
+        }
+      }
+    },
+    "Metrónomo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Metronome"
+          }
+        }
+      }
+    },
+    "Mezcla": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mix"
+          }
+        }
+      }
+    },
+    "Mezclador": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mixer"
+          }
+        }
+      }
+    },
+    "Mezclador (⌘M)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mixer (⌘M)"
+          }
+        }
+      }
+    },
+    "Mi": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "E"
+          }
+        }
+      }
+    },
+    "Monitoreo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Monitoring"
+          }
+        }
+      }
+    },
+    "Monitoreo de entrada": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Input monitoring"
+          }
+        }
+      }
+    },
+    "Mono": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mono"
+          }
+        }
+      }
+    },
+    "Mono → estéreo (ensanchar)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mono → stereo (widen)"
+          }
+        }
+      }
+    },
+    "Mono: solo canal derecho": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mono: right channel only"
+          }
+        }
+      }
+    },
+    "Mono: solo canal izquierdo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mono: left channel only"
+          }
+        }
+      }
+    },
+    "Mostrar línea de volumen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show volume line"
+          }
+        }
+      }
+    },
+    "Mover el cursor un compás": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move the cursor one bar"
+          }
+        }
+      }
+    },
+    "Mover notas un paso de grilla": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move notes one grid step"
+          }
+        }
+      }
+    },
+    "Mover vista": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pan view"
+          }
+        }
+      }
+    },
+    "Mueve un control MIDI para asignarlo a %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move a MIDI control to assign it to %@"
+          }
+        }
+      }
+    },
+    "Multitracks en vivo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live multitracks"
+          }
+        }
+      }
+    },
+    "NAVEGADOR": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "BROWSER"
+          }
+        }
+      }
+    },
+    "NIVEL": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LEVEL"
+          }
+        }
+      }
+    },
+    "Ninguna pista": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No track"
+          }
+        }
+      }
+    },
+    "Nivel 0 dB": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Level 0 dB"
+          }
+        }
+      }
+    },
+    "Nivel de salida del master. El pico queda retenido 3 segundos; en rojo si llega a 0 dB.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Master output level. The peak is held for 3 seconds; red if it reaches 0 dB."
+          }
+        }
+      }
+    },
+    "No hay controladores MIDI conectados.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No MIDI controllers connected."
+          }
+        }
+      }
+    },
+    "No hay notas para exportar.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There are no notes to export."
+          }
+        }
+      }
+    },
+    "No respondió al escanearlo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Didn't respond while scanning"
+          }
+        }
+      }
+    },
+    "No se encontraron instrumentos.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No instruments found."
+          }
+        }
+      }
+    },
+    "No se encontraron plugins de efecto.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No effect plugins found."
+          }
+        }
+      }
+    },
+    "No se encontró el ejecutable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Executable not found"
+          }
+        }
+      }
+    },
+    "No se encontró una entrada de audio (micrófono o interfaz).": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No audio input found (microphone or interface)."
+          }
+        }
+      }
+    },
+    "No se pudieron aplicar los efectos: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't apply the effects: %@"
+          }
+        }
+      }
+    },
+    "No se pudieron cargar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't be loaded"
+          }
+        }
+      }
+    },
+    "No se pudo %@: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't %@: %@"
+          }
+        }
+      }
+    },
+    "No se pudo abrir el audio: la entrada y la salida elegidas no funcionan juntas. En Preferencias › Audio elige la misma interfaz para entrada y salida (o \"Predeterminada\").": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't open audio: the chosen input and output don't work together. In Preferences › Audio choose the same interface for input and output (or \"Default\")."
+          }
+        }
+      }
+    },
+    "No se pudo abrir el proyecto: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't open the project: %@"
+          }
+        }
+      }
+    },
+    "No se pudo abrir el puerto MIDI (%@).": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't open the MIDI port (%@)."
+          }
+        }
+      }
+    },
+    "No se pudo abrir la entrada de audio. Revisa en Preferencias › Audio que esté elegida tu interfaz o micrófono.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't open the audio input. Check in Preferences › Audio that your interface or microphone is selected."
+          }
+        }
+      }
+    },
+    "No se pudo ajustar parte del audio al tempo: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't adjust part of the audio to the tempo: %@"
+          }
+        }
+      }
+    },
+    "No se pudo cargar el plugin %@.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't load the plugin %@."
+          }
+        }
+      }
+    },
+    "No se pudo convertir el audio: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't convert the audio: %@"
+          }
+        }
+      }
+    },
+    "No se pudo exportar el MIDI: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't export the MIDI: %@"
+          }
+        }
+      }
+    },
+    "No se pudo exportar: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't export: %@"
+          }
+        }
+      }
+    },
+    "No se pudo guardar: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't save: %@"
+          }
+        }
+      }
+    },
+    "No se pudo importar %@: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't import %@: %@"
+          }
+        }
+      }
+    },
+    "No se pudo iniciar MIDI (%@).": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't start MIDI (%@)."
+          }
+        }
+      }
+    },
+    "No se pudo iniciar el audio: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't start audio: %@"
+          }
+        }
+      }
+    },
+    "No se pudo iniciar el dispositivo de audio: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't start the audio device: %@"
+          }
+        }
+      }
+    },
+    "No se pudo leer el archivo %@.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't read the file %@."
+          }
+        }
+      }
+    },
+    "No se pudo procesar el audio: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't process the audio: %@"
+          }
+        }
+      }
+    },
+    "No se pudo usar la entrada seleccionada.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't use the selected input."
+          }
+        }
+      }
+    },
+    "No se pudo usar la salida seleccionada.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't use the selected output."
+          }
+        }
+      }
+    },
+    "No se puede enviar ahí: armaría un circuito (una pista volvería a recibir su propio sonido).": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can't send there: it would create a loop (a track would receive its own sound)."
+          }
+        }
+      }
+    },
+    "Nombre": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name"
+          }
+        }
+      }
+    },
+    "Nombre (ej. Gracia Sublime)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name (e.g. Amazing Grace)"
+          }
+        }
+      }
+    },
+    "Nota": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note"
+          }
+        }
+      }
+    },
+    "Nota %@ · canal %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note %@ · channel %@"
+          }
+        }
+      }
+    },
+    "Nueva canción": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New song"
+          }
+        }
+      }
+    },
+    "Nueva pista de envío…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New send track…"
+          }
+        }
+      }
+    },
+    "Nuevo proyecto": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New project"
+          }
+        }
+      }
+    },
+    "Nuevo ítem MIDI en el cursor": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New MIDI item at cursor"
+          }
+        }
+      }
+    },
+    "OK": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK"
+          }
+        }
+      }
+    },
+    "Ocultar línea de volumen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide volume line"
+          }
+        }
+      }
+    },
+    "Original (sin cambios)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Original (unchanged)"
+          }
+        }
+      }
+    },
+    "Otras pistas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other tracks"
+          }
+        }
+      }
+    },
+    "P": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "B"
+          }
+        }
+      }
+    },
+    "PC": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PC"
+          }
+        }
+      }
+    },
+    "PICO": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PEAK"
+          }
+        }
+      }
+    },
+    "Pad": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pad"
+          }
+        }
+      }
+    },
+    "Para calibrar: graba el click con un micrófono y ajusta hasta que la toma quede alineada con la grilla. Positivo adelanta la toma.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To calibrate: record the click with a microphone and adjust until the take lines up with the grid. Positive moves the take earlier."
+          }
+        }
+      }
+    },
+    "Pegar en el cursor   (⌘V)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paste at cursor   (⌘V)"
+          }
+        }
+      }
+    },
+    "Percusión": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Percussion"
+          }
+        }
+      }
+    },
+    "Piano": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Piano"
+          }
+        }
+      }
+    },
+    "Pista": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Track"
+          }
+        }
+      }
+    },
+    "Pista %@ · Armar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Track %@ · Arm"
+          }
+        }
+      }
+    },
+    "Pista %@ · Mute": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Track %@ · Mute"
+          }
+        }
+      }
+    },
+    "Pista %@ · Paneo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Track %@ · Pan"
+          }
+        }
+      }
+    },
+    "Pista %@ · Solo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Track %@ · Solo"
+          }
+        }
+      }
+    },
+    "Pista %@ · Volumen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Track %@ · Volume"
+          }
+        }
+      }
+    },
+    "Pista de audio": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio track"
+          }
+        }
+      }
+    },
+    "Pista de envío": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send track"
+          }
+        }
+      }
+    },
+    "Pista de envío (reverb, delay…)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send track (reverb, delay…)"
+          }
+        }
+      }
+    },
+    "Pista de instrumento (MIDI)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Instrument track (MIDI)"
+          }
+        }
+      }
+    },
+    "Pista guía": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guide track"
+          }
+        }
+      }
+    },
+    "Pistas adheridas (recibe de)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Attached tracks (receives from)"
+          }
+        }
+      }
+    },
+    "Pistas adheridas a %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tracks attached to %@"
+          }
+        }
+      }
+    },
+    "Pistas que se envían a esta pista (como los envíos de REAPER)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tracks sent to this track (like REAPER sends)"
+          }
+        }
+      }
+    },
+    "Pitch bend · canal %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pitch bend · channel %@"
+          }
+        }
+      }
+    },
+    "Pizarra": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slate"
+          }
+        }
+      }
+    },
+    "Plantilla": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Template"
+          }
+        }
+      }
+    },
+    "Plantillas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Templates"
+          }
+        }
+      }
+    },
+    "Plugins": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plugins"
+          }
+        }
+      }
+    },
+    "Plugins de la pista": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Track plugins"
+          }
+        }
+      }
+    },
+    "Poner en 0 dB": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set to 0 dB"
+          }
+        }
+      }
+    },
+    "Pre-Coro": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pre-Chorus"
+          }
+        }
+      }
+    },
+    "Predeterminada del sistema": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System default"
+          }
+        }
+      }
+    },
+    "Preferencias": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preferences"
+          }
+        }
+      }
+    },
+    "Preferencias (audio y MIDI)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preferences (audio and MIDI)"
+          }
+        }
+      }
+    },
+    "Preferencias: audio y MIDI (⌘,)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preferences: audio and MIDI (⌘,)"
+          }
+        }
+      }
+    },
+    "Preferencias…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preferences…"
+          }
+        }
+      }
+    },
+    "Preparando el audio (tempo o estirado)…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparing audio (tempo or stretch)…"
+          }
+        }
+      }
+    },
+    "Procesando los canales": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Processing channels"
+          }
+        }
+      }
+    },
+    "Producción para equipos de alabanza": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Production for worship teams"
+          }
+        }
+      }
+    },
+    "Proyectos": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Projects"
+          }
+        }
+      }
+    },
+    "Puente": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bridge"
+          }
+        }
+      }
+    },
+    "Quitar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove"
+          }
+        }
+      }
+    },
+    "Quitar asignaciones MIDI de esta pista": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove MIDI mappings from this track"
+          }
+        }
+      }
+    },
+    "Quitar envío": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove send"
+          }
+        }
+      }
+    },
+    "Quitar reversa (volver al derecho)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Undo reverse (play forward)"
+          }
+        }
+      }
+    },
+    "Quitar selección de tiempo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear time selection"
+          }
+        }
+      }
+    },
+    "Re": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "D"
+          }
+        }
+      }
+    },
+    "Re#": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "D#"
+          }
+        }
+      }
+    },
+    "Recibe %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Receives %@"
+          }
+        }
+      }
+    },
+    "Rehacer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Redo"
+          }
+        }
+      }
+    },
+    "Reiniciar ahora": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restart now"
+          }
+        }
+      }
+    },
+    "Renderizar (exportar mezcla)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Render (export mix)"
+          }
+        }
+      }
+    },
+    "Renderizar mezcla (WAV)…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Render mix (WAV)…"
+          }
+        }
+      }
+    },
+    "Renderizar mezcla WAV (⌥⌘R)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Render WAV mix (⌥⌘R)"
+          }
+        }
+      }
+    },
+    "Renombrar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rename"
+          }
+        }
+      }
+    },
+    "Renombrar marcador": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rename marker"
+          }
+        }
+      }
+    },
+    "Renombrar pista": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rename track"
+          }
+        }
+      }
+    },
+    "Renombrar sección": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rename section"
+          }
+        }
+      }
+    },
+    "Repetir   (R)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Repeat   (R)"
+          }
+        }
+      }
+    },
+    "Repetir (R)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Repeat (R)"
+          }
+        }
+      }
+    },
+    "Repetir (loop) on/off": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Repeat (loop) on/off"
+          }
+        }
+      }
+    },
+    "Repetir esta sección": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loop this section"
+          }
+        }
+      }
+    },
+    "Repetir sección": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loop section"
+          }
+        }
+      }
+    },
+    "Reproduciendo o grabando": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Playing or recording"
+          }
+        }
+      }
+    },
+    "Reproducir / Detener   (Espacio)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Play / Stop   (Space)"
+          }
+        }
+      }
+    },
+    "Reproducir / Detener (Espacio)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Play / Stop (Space)"
+          }
+        }
+      }
+    },
+    "Reproducir / Detener (vuelve al cursor de edición)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Play / Stop (returns to the edit cursor)"
+          }
+        }
+      }
+    },
+    "Reproducir desde el cursor (Espacio). Clic en la regla para colocarlo.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Play from the cursor (Space). Click on the ruler to place it."
+          }
+        }
+      }
+    },
+    "Rosa": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rose"
+          }
+        }
+      }
+    },
+    "SOLO": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SOLO"
+          }
+        }
+      }
+    },
+    "SOUNDS": {
+      "shouldTranslate": false
+    },
+    "Salida": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Output"
+          }
+        }
+      }
+    },
+    "Salida master": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Master output"
+          }
+        }
+      }
+    },
+    "Se detectan al conectarlos (USB, Bluetooth o red). Desactiva los que no quieras usar.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Detected when connected (USB, Bluetooth or network). Turn off the ones you don't want to use."
+          }
+        }
+      }
+    },
+    "Se toca con tu controlador MIDI cuando la pista está seleccionada o armada.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Played with your MIDI controller when the track is selected or armed."
+          }
+        }
+      }
+    },
+    "Sección / marcador anterior · siguiente": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previous · next section / marker"
+          }
+        }
+      }
+    },
+    "Seguir el cursor": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Follow cursor"
+          }
+        }
+      }
+    },
+    "Selecciona clips de audio para aplicarles los efectos.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select audio clips to apply the effects to."
+          }
+        }
+      }
+    },
+    "Selecciona un ítem MIDI o una pista de instrumento para exportar.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select a MIDI item or an instrument track to export."
+          }
+        }
+      }
+    },
+    "Selecciona una pista para ver sus ajustes.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select a track to see its settings."
+          }
+        }
+      }
+    },
+    "Seleccionar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select"
+          }
+        }
+      }
+    },
+    "Seleccionar (S) o dibujar notas (D)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select (S) or draw notes (D)"
+          }
+        }
+      }
+    },
+    "Seleccionar todos los ítems   (⌘A)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select all items   (⌘A)"
+          }
+        }
+      }
+    },
+    "Selección de tiempo (el loop la sigue)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Time selection (the loop follows it)"
+          }
+        }
+      }
+    },
+    "Si": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "B"
+          }
+        }
+      }
+    },
+    "Silenciar envío": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mute send"
+          }
+        }
+      }
+    },
+    "Sin asignar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unassigned"
+          }
+        }
+      }
+    },
+    "Sin cuenta": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No count-in"
+          }
+        }
+      }
+    },
+    "Sin entrada": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No input"
+          }
+        }
+      }
+    },
+    "Sin estructura": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No structure"
+          }
+        }
+      }
+    },
+    "Sin interfaz": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No interface"
+          }
+        }
+      }
+    },
+    "Sin selección: se aplica a todas las notas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No selection: applies to all notes"
+          }
+        }
+      }
+    },
+    "Sin título": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Untitled"
+          }
+        }
+      }
+    },
+    "Sol": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "G"
+          }
+        }
+      }
+    },
+    "Sol#": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "G#"
+          }
+        }
+      }
+    },
+    "Solicitar al dispositivo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Request from device"
+          }
+        }
+      }
+    },
+    "Subir pista": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move track up"
+          }
+        }
+      }
+    },
+    "Subir un semitono (↑)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Up a semitone (↑)"
+          }
+        }
+      }
+    },
+    "Subir una octava (⇧↑)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Up an octave (⇧↑)"
+          }
+        }
+      }
+    },
+    "T": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "T"
+          }
+        }
+      }
+    },
+    "Tag": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tag"
+          }
+        }
+      }
+    },
+    "Tamaño de buffer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buffer size"
+          }
+        }
+      }
+    },
+    "Te estás escuchando con los plugins de la pista (%@, %@). Usa auriculares para que no acople.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You're hearing yourself through the track's plugins (%@, %@). Use headphones to avoid feedback."
+          }
+        }
+      }
+    },
+    "Tempo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tempo"
+          }
+        }
+      }
+    },
+    "Tilda las pistas que pasan por los efectos de esta pista de envío.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check the tracks that go through this send track's effects."
+          }
+        }
+      }
+    },
+    "Tipo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Type"
+          }
+        }
+      }
+    },
+    "Toca \"Aprender\" y mueve o presiona el control. Los faders, paneos, mute, solo y armar de cada pista se aprenden con clic derecho (o pulsación larga) en el mezclador.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap \"Learn\" and move or press the control. Each track's faders, pans, mute, solo and arm are learned by right-clicking (or long-pressing) in the mixer."
+          }
+        }
+      }
+    },
+    "Todavía no hay audio. Importa o graba y aparece acá.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No audio yet. Import or record and it shows up here."
+          }
+        }
+      }
+    },
+    "Todavía no hay pistas de envío": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No send tracks yet"
+          }
+        }
+      }
+    },
+    "Todavía no hay proyectos. Crea uno desde una plantilla.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No projects yet. Create one from a template."
+          }
+        }
+      }
+    },
+    "Toma": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Take"
+          }
+        }
+      }
+    },
+    "Tonalidad": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Key"
+          }
+        }
+      }
+    },
+    "Tono": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Key"
+          }
+        }
+      }
+    },
+    "Transponer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transpose"
+          }
+        }
+      }
+    },
+    "Transponer un semitono / una octava": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transpose a semitone / an octave"
+          }
+        }
+      }
+    },
+    "Transporte": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transport"
+          }
+        }
+      }
+    },
+    "Transporte · Grabar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transport · Record"
+          }
+        }
+      }
+    },
+    "Transporte · Ir al inicio": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transport · Go to start"
+          }
+        }
+      }
+    },
+    "Transporte · Marcador anterior": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transport · Previous marker"
+          }
+        }
+      }
+    },
+    "Transporte · Repetir": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transport · Repeat"
+          }
+        }
+      }
+    },
+    "Transporte · Reproducir/Detener": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transport · Play/Stop"
+          }
+        }
+      }
+    },
+    "Transporte · Siguiente marcador": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transport · Next marker"
+          }
+        }
+      }
+    },
+    "Tresillos": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Triplets"
+          }
+        }
+      }
+    },
+    "Turquesa": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teal"
+          }
+        }
+      }
+    },
+    "Usar en la pista seleccionada": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use on selected track"
+          }
+        }
+      }
+    },
+    "Uso del procesador de Worship DAW (todos los núcleos)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Worship DAW CPU usage (all cores)"
+          }
+        }
+      }
+    },
+    "V": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "V"
+          }
+        }
+      }
+    },
+    "VST3": {
+      "shouldTranslate": false
+    },
+    "Vacío": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Empty"
+          }
+        }
+      }
+    },
+    "Vamp": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vamp"
+          }
+        }
+      }
+    },
+    "Velocidad": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Velocity"
+          }
+        }
+      }
+    },
+    "Verso": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verse"
+          }
+        }
+      }
+    },
+    "Verso %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verse %@"
+          }
+        }
+      }
+    },
+    "Violeta": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Violet"
+          }
+        }
+      }
+    },
+    "Voces": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vocals"
+          }
+        }
+      }
+    },
+    "Volumen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volume"
+          }
+        }
+      }
+    },
+    "Volumen (desactivada)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volume (disabled)"
+          }
+        }
+      }
+    },
+    "Volumen · %@ dB   Paneo · %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volume · %@ dB   Pan · %@"
+          }
+        }
+      }
+    },
+    "Volver a buscar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan again"
+          }
+        }
+      }
+    },
+    "Volver al inicio (Inicio)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to start (Home)"
+          }
+        }
+      }
+    },
+    "Voz Líder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lead Vocal"
+          }
+        }
+      }
+    },
+    "Voz líder, coros y pad": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lead vocal, backing vocals and pad"
+          }
+        }
+      }
+    },
+    "Vp": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vp"
+          }
+        }
+      }
+    },
+    "WORSHIP": {
+      "shouldTranslate": false
+    },
+    "Worship DAW": {
+      "shouldTranslate": false
+    },
+    "Worship Sounds": {
+      "shouldTranslate": false
+    },
+    "Zoom horizontal": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Horizontal zoom"
+          }
+        }
+      }
+    },
+    "abrir la entrada de audio": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "open the audio input"
+          }
+        }
+      }
+    },
+    "conectar el monitoreo de entrada": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "connect input monitoring"
+          }
+        }
+      }
+    },
+    "conectar la salida y los envíos de la pista": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "connect the track output and sends"
+          }
+        }
+      }
+    },
+    "conectar los plugins de la pista": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "connect the track plugins"
+          }
+        }
+      }
+    },
+    "conectar los plugins del master": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "connect the master plugins"
+          }
+        }
+      }
+    },
+    "el clip está vacío": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the clip is empty"
+          }
+        }
+      }
+    },
+    "el proyecto está vacío": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the project is empty"
+          }
+        }
+      }
+    },
+    "error": {
+      "shouldTranslate": false
+    },
+    "error al aplicar los efectos": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "error applying the effects"
+          }
+        }
+      }
+    },
+    "error al estirar el audio": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "error stretching the audio"
+          }
+        }
+      }
+    },
+    "error de render": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "render error"
+          }
+        }
+      }
+    },
+    "error desconocido": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "unknown error"
+          }
+        }
+      }
+    },
+    "estado desconocido": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "unknown status"
+          }
+        }
+      }
+    },
+    "estéreo ancho": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "wide stereo"
+          }
+        }
+      }
+    },
+    "formato no soportado": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "unsupported format"
+          }
+        }
+      }
+    },
+    "mono": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "mono"
+          }
+        }
+      }
+    },
+    "reconectar la salida de audio": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "reconnect the audio output"
+          }
+        }
+      }
+    },
+    "reversa": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "reversed"
+          }
+        }
+      }
+    },
+    "sin memoria": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "out of memory"
+          }
+        }
+      }
+    },
+    "solo der.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "right only"
+          }
+        }
+      }
+    },
+    "solo izq.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "left only"
+          }
+        }
+      }
+    },
+    "Ámbar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Amber"
+          }
+        }
+      }
+    },
+    "Índigo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indigo"
+          }
+        }
+      }
+    },
+    "Ítem": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Item"
+          }
+        }
+      }
+    },
+    "Ítem copiado": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Item copied"
+          }
+        }
+      }
+    },
+    "Último mensaje": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last message"
+          }
+        }
+      }
+    },
+    "⌫ / Supr": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "⌫ / Del"
+          }
+        }
+      }
+    },
+    "Chica": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Small"
+          }
+        }
+      }
+    },
+    "Normal": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Normal"
+          }
+        }
+      }
+    },
+    "Grande": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Large"
+          }
+        }
+      }
+    },
+    "Muy grande": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Extra large"
+          }
+        }
+      }
+    },
+    "Alto de la pista": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Track height"
+          }
+        }
+      }
+    },
+    "Pistas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tracks"
+          }
+        }
+      }
+    },
+    "Pistas más bajas: más pistas a la vista (⌥ + rueda)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shorter tracks: more tracks in view (⌥ + wheel)"
+          }
+        }
+      }
+    },
+    "Pistas más altas (⌥ + rueda)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Taller tracks (⌥ + wheel)"
+          }
+        }
+      }
+    },
+    "Ver todas las pistas en la pantalla": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fit all tracks on screen"
+          }
+        }
+      }
+    },
+    "Alto normal en todas las pistas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Normal height for all tracks"
+          }
+        }
+      }
+    },
+    "Alejar el mezclador: más canales a la vista (⌥ + rueda)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zoom out the mixer: more channels in view (⌥ + wheel)"
+          }
+        }
+      }
+    },
+    "Acercar el mezclador: canales más grandes (⌥ + rueda)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zoom in the mixer: bigger channels (⌥ + wheel)"
+          }
+        }
+      }
+    },
+    "Tamaño normal": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Normal size"
+          }
+        }
+      }
+    },
+    "Arrastra para ver los demás canales": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drag to see the other channels"
+          }
+        }
+      }
+    },
+    "%@ BPM · %@/4 · %@ compases": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ BPM · %@/4 · %@ bars"
+          }
+        }
+      }
+    },
+    "%@ agregado: escúchalo y edítalo como cualquier MIDI": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ added: listen to it and edit it like any MIDI"
+          }
+        }
+      }
+    },
+    "%@, con contratiempos": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, with offbeats"
+          }
+        }
+      }
+    },
+    "(sugerida: no hay notas todavía)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "(suggested: no notes yet)"
+          }
+        }
+      }
+    },
+    "Agregar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add"
+          }
+        }
+      }
+    },
+    "Analiza lo que grabaste y escribiste y suma partes que respetan el tono, el tempo, los acordes y la rítmica. Todo queda en MIDI para que lo edites.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Analyzes what you recorded and wrote and adds parts that follow the key, tempo, chords and rhythm. Everything stays as MIDI so you can edit it."
+          }
+        }
+      }
+    },
+    "Arpegio en corcheas en lo tranquilo y acordes con la rítmica de la canción en lo intenso.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eighth-note arpeggio in the quiet parts and chords with the song's rhythm in the intense parts."
+          }
+        }
+      }
+    },
+    "Colchón de acordes largos, con voces que se mueven lo mínimo: une las secciones y llena sin tapar la voz. Elige un sonido de pad en el instrumento.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A bed of long chords with minimal voice movement: it ties the sections together and fills without covering the vocal. Choose a pad sound in the instrument."
+          }
+        }
+      }
+    },
+    "Contracanto": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Counter-melody"
+          }
+        }
+      }
+    },
+    "Cuerdas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Strings"
+          }
+        }
+      }
+    },
+    "Dónde": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Where"
+          }
+        }
+      }
+    },
+    "Editar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit"
+          }
+        }
+      }
+    },
+    "En la canción": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In the song"
+          }
+        }
+      }
+    },
+    "Energía": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Energy"
+          }
+        }
+      }
+    },
+    "Escuchando la canción (MIDI y audio)…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listening to the song (MIDI and audio)…"
+          }
+        }
+      }
+    },
+    "Escuchar sola": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo it"
+          }
+        }
+      }
+    },
+    "Escuchar todo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hear everything"
+          }
+        }
+      }
+    },
+    "Groove a %@ BPM que crece con cada sección (aro en lo suave, ride en los coros) y redobla antes de las partes más fuertes.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Groove at %@ BPM that grows with each section (rim in the quiet parts, ride in the choruses) and fills before the bigger parts."
+          }
+        }
+      }
+    },
+    "Ideas para el arreglo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arrangement ideas"
+          }
+        }
+      }
+    },
+    "Ideas para el arreglo: analiza la canción y suma partes (⇧⌘I)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arrangement ideas: analyze the song and add parts (⇧⌘I)"
+          }
+        }
+      }
+    },
+    "Ideas para el arreglo…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arrangement ideas…"
+          }
+        }
+      }
+    },
+    "Intensa": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Intense"
+          }
+        }
+      }
+    },
+    "Keys / arpegio": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keys / arpeggio"
+          }
+        }
+      }
+    },
+    "Lo que escuché": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What I heard"
+          }
+        }
+      }
+    },
+    "Notas largas arriba que suben la emoción en coros y puente (en lo intenso, también la fundamental abajo).": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Long high notes that lift the emotion in choruses and bridge (in the intense parts, the root below too)."
+          }
+        }
+      }
+    },
+    "Otra variante": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another variation"
+          }
+        }
+      }
+    },
+    "Play para escucharlo con la canción": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Press Play to hear it with the song"
+          }
+        }
+      }
+    },
+    "Qué le sumaría": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What I would add"
+          }
+        }
+      }
+    },
+    "Recomendado": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recommended"
+          }
+        }
+      }
+    },
+    "Ritmo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rhythm"
+          }
+        }
+      }
+    },
+    "Sección del cursor": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Section at the cursor"
+          }
+        }
+      }
+    },
+    "Según cada sección": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Follows each section"
+          }
+        }
+      }
+    },
+    "Selección de tiempo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Time selection"
+          }
+        }
+      }
+    },
+    "Sigue los acordes (%@) con el pulso del bombo y notas de paso entre acordes: le da piso a la canción.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Follows the chords (%@) with the kick's pulse and passing notes between chords: it grounds the song."
+          }
+        }
+      }
+    },
+    "Suave": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soft"
+          }
+        }
+      }
+    },
+    "Toda la canción": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Whole song"
+          }
+        }
+      }
+    },
+    "Una frase corta en la escala de %@ que responde a la voz; en los versos deja espacio.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A short phrase in the %@ scale that answers the vocal; it leaves space in the verses."
+          }
+        }
+      }
+    },
+    "Usar %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use %@"
+          }
+        }
+      }
+    },
+    "Volver a analizar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Analyze again"
+          }
+        }
+      }
+    },
+    "Ya hay bajo: esta sería otra línea, siguiendo los mismos acordes.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There is already a bass: this would be another line, following the same chords."
+          }
+        }
+      }
+    },
+    "bajo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "bass"
+          }
+        }
+      }
+    },
+    "batería": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "drums"
+          }
+        }
+      }
+    },
+    "cuerdas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "strings"
+          }
+        }
+      }
+    },
+    "guitarra": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "guitar"
+          }
+        }
+      }
+    },
+    "las notas suenan más a %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the notes sound more like %@"
+          }
+        }
+      }
+    },
+    "medio": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "medium"
+          }
+        }
+      }
+    },
+    "movido": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "busy"
+          }
+        }
+      }
+    },
+    "otros": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "other"
+          }
+        }
+      }
+    },
+    "pad": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "pad"
+          }
+        }
+      }
+    },
+    "teclados": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "keys"
+          }
+        }
+      }
+    },
+    "todavía no hay nada grabado o escrito": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "nothing recorded or written yet"
+          }
+        }
+      }
+    },
+    "tranquilo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "calm"
+          }
+        }
+      }
+    },
+    "voces": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "vocals"
+          }
+        }
+      }
+    },
+    "Intermedia": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Medium"
+          }
+        }
+      }
+    },
+    "%@ está desactivado porque cerró Worship DAW al cargarse. Puedes reactivarlo en Preferencias › Plugins.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ is disabled because it closed Worship DAW while loading. You can turn it back on in Preferences › Plugins."
+          }
+        }
+      }
+    },
+    "Worship DAW se cerró mientras cargaba %@. Lo desactivé para que tus proyectos abran; puedes volver a activarlo en Preferencias › Plugins.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Worship DAW closed while loading %@. It was disabled so your projects open; you can turn it back on in Preferences › Plugins."
+          }
+        }
+      }
+    },
+    "Volver a activar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn back on"
+          }
+        }
+      }
+    },
+    "Desactivados (cerraron la app al cargarse)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disabled (they closed the app while loading)"
+          }
+        }
+      }
+    },
+    "Al reactivarlo se vuelve a cargar la próxima vez que abras un proyecto que lo use.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Once turned back on, it loads the next time you open a project that uses it."
+          }
+        }
+      }
+    },
+    "WorshipKeys no encuentra su biblioteca de sonidos: se usan sus sonidos de sintetizador.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WorshipKeys can't find its sound library: its synth sounds are used instead."
+          }
+        }
+      }
+    },
+    "Crear canción con IA": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create song with AI"
+          }
+        }
+      }
+    },
+    "Crear canción con IA…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create song with AI…"
+          }
+        }
+      }
+    },
+    "Escribe una canción completa en MIDI: melodía, bajo, batería, piano y pad": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Writes a complete song in MIDI: melody, bass, drums, piano and pad"
+          }
+        }
+      }
+    },
+    "Intro, versos, pre-coros, coros, puente, un coro final más intenso y el final, con melodía, bajo, batería, piano y pad. Todo en MIDI: después la editas como quieras.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Intro, verses, pre-choruses, choruses, bridge, a more intense final chorus and an ending, with melody, bass, drums, piano and pad. All in MIDI: edit it however you like afterwards."
+          }
+        }
+      }
+    },
+    "Estilo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Style"
+          }
+        }
+      }
+    },
+    "Balada": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ballad"
+          }
+        }
+      }
+    },
+    "Tiempo medio": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mid-tempo"
+          }
+        }
+      }
+    },
+    "Movida": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Upbeat"
+          }
+        }
+      }
+    },
+    "Tempo: %@ BPM": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tempo: %@ BPM"
+          }
+        }
+      }
+    },
+    "Sumar cuerdas (desde el primer coro)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add strings (from the first chorus)"
+          }
+        }
+      }
+    },
+    "Escribiendo la canción…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Writing the song…"
+          }
+        }
+      }
+    },
+    "Crear canción": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create song"
+          }
+        }
+      }
+    },
+    "Canción nueva desde cero…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New song from scratch…"
+          }
+        }
+      }
+    },
+    "Canción nueva (IA)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New song (AI)"
+          }
+        }
+      }
+    },
+    "Melodía": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Melody"
+          }
+        }
+      }
+    },
+    "Coro final": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Final chorus"
+          }
+        }
+      }
+    },
+    "WorshipKeys no encuentra su biblioteca de sonidos: melodía, piano, pad y cuerdas usan los sonidos de Apple.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WorshipKeys can't find its sound library: melody, piano, pad and strings use Apple's sounds."
+          }
+        }
+      }
+    },
+    "Vibráfono": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vibraphone"
+          }
+        }
+      }
+    },
+    "Bajo eléctrico": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Electric bass"
+          }
+        }
+      }
+    },
+    "Flauta": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Flute"
+          }
+        }
+      }
+    },
+    "Pad cálido": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warm pad"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

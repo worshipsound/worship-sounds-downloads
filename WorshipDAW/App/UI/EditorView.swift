@@ -17,6 +17,7 @@ struct EditorView: View {
     @State private var compactTab: CompactTab = .arrange
     @State private var inspectorSheet = false
     @State private var showPreferences = false
+    @State private var showAISong = false
     /// Altura del mezclador elegida por el usuario (0 = automática: algo menos de la mitad).
     @AppStorage("editor.mixerHeight") private var storedMixerHeight: Double = 0
     /// Barra lateral izquierda (canciones, plantillas, medios y navegador de plugins).
@@ -105,6 +106,14 @@ struct EditorView: View {
         }
         #endif
         .overlay(alignment: .bottom) { MIDILearnBanner(midi: app.midi) }
+        .onReceive(NotificationCenter.default.publisher(for: .worshipNewAISong)) { _ in
+            // Esperar a que se cierre el panel de ideas (no se pueden mostrar dos hojas a la vez).
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { showAISong = true }
+        }
+        .sheet(isPresented: $showAISong) { NewAISongView(app: app) }
+        .sheet(isPresented: $session.showIdeas) {
+            IdeasView(session: session)
+        }
         .sheet(isPresented: $showPreferences) {
             NavigationStack {
                 PreferencesView(app: app)
@@ -251,7 +260,7 @@ struct EditorView: View {
                     VStack(spacing: 3) {
                         Image(systemName: tab.symbol)
                             .font(.system(size: 17, weight: .semibold))
-                        Text(tab.rawValue)
+                        Text(tr(tab.rawValue))
                             .font(.system(size: 10, weight: .semibold))
                     }
                     .frame(maxWidth: .infinity)

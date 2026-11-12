@@ -43,6 +43,7 @@ Estado: ✅ hecho · 🟡 parcial · ⏳ pendiente
 |---|---|---|
 | Mover ítems (también entre pistas), recortar bordes. | Igual. | ✅ |
 | Imán (snap) prendido o apagado; la grilla se afina con el zoom. | Botón del imán junto a "+ Pista" (y menú Ítem): prendido = todo va a la grilla visible (compás, negra, corchea o semicorchea según el zoom); apagado = te mueves y cortas en cualquier punto. Se recuerda. | ✅ |
+| Grilla elegible (Grid: 1/4, 1/8, 1/16, tresillos…) y líneas por encima de los ítems. | Botón junto al imán: Automática (según el zoom), Compás, 1/2 … 1/64 y Tresillos; se guarda en el proyecto. "Líneas sobre los clips" dibuja compás y tiempos encima del audio para ver el tempo. | ✅ |
 | Rueda del mouse = zoom horizontal donde está el mouse; con modificador, alto de pistas. | Rueda = zoom donde está el mouse; ⌥ + rueda = alto de todas las pistas; ⌘ + rueda = subir/bajar; ⇧ + rueda = izquierda/derecha. En el trackpad: deslizar mueve, ⌘ + deslizar o pellizcar hace zoom. | ✅ |
 | Arrastrar en una zona vacía = rectángulo de selección de ítems. | Igual (⇧ o ⌘ suma a la selección); después se aplica cualquier orden a todos: borrar, mover, copiar, invertir, mono, efectos… | ✅ |
 | Alto de cada pista (arrastrar el borde de abajo del panel de la pista). | Igual; doble clic en el borde vuelve al alto normal. | ✅ |

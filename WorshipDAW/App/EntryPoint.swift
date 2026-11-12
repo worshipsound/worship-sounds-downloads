@@ -8,6 +8,8 @@ enum EntryPoint {
         #if os(macOS)
         VST3ScanTool.runIfRequested()
         #endif
+        // Idioma elegido en Preferencias (español por defecto), antes de leer cualquier texto.
+        AppLanguage.applyAtLaunch()
         WorshipDAWApp.main()
     }
 }

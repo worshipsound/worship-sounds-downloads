@@ -127,7 +127,7 @@ struct SongInfoChips: View {
                 .font(.system(size: 13, weight: .semibold, design: .monospaced))
                 .monospacedDigit()
             if let unit {
-                Text(unit.uppercased())
+                Text(tr(unit).uppercased())
                     .font(.system(size: 8, weight: .bold))
                     .foregroundStyle(HW.faint)
             }
@@ -156,8 +156,8 @@ struct TempoLockButton: View {
         }
         .buttonStyle(.plain)
         .help(adjusts
-              ? "Al cambiar el BPM se ajusta todo al tempo nuevo (MIDI, audio, secciones, marcadores). Clic para cambiar solo el tempo y la grilla."
-              : "Al cambiar el BPM cambian solo el tempo y la grilla; las pistas quedan donde están. Clic para que se ajuste todo.")
+              ? tr("Al cambiar el BPM se ajusta todo al tempo nuevo (MIDI, audio, secciones, marcadores). Clic para cambiar solo el tempo y la grilla.")
+              : tr("Al cambiar el BPM cambian solo el tempo y la grilla; las pistas quedan donde están. Clic para que se ajuste todo."))
     }
 }
 
@@ -193,8 +193,8 @@ struct SongSettingsForm: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Ajustar las pistas al tempo")
                     Text(session.project.tempoAdjustsTracks
-                         ? "Al cambiar el BPM, el MIDI, el audio (sin cambiar la afinación), las secciones y los marcadores siguen en el mismo compás."
-                         : "Al cambiar el BPM cambian solo el tempo, la grilla y el click; las pistas no se mueven.")
+                         ? tr("Al cambiar el BPM, el MIDI, el audio (sin cambiar la afinación), las secciones y los marcadores siguen en el mismo compás.")
+                         : tr("Al cambiar el BPM cambian solo el tempo, la grilla y el click; las pistas no se mueven."))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -269,8 +269,8 @@ struct MIDIStatusButton: View {
         }
         .buttonStyle(.plain)
         .help(names.isEmpty
-              ? "MIDI: no hay controladores conectados"
-              : "MIDI: \(names.joined(separator: ", ")). Se enciende cuando recibe notas o controles.")
+              ? tr("MIDI: no hay controladores conectados")
+              : String(format: tr("MIDI: %@. Se enciende cuando recibe notas o controles."), names.joined(separator: ", ")))
         .onChange(of: midi.activityCount) { _, _ in
             lit = true
             dimTask?.cancel()
@@ -307,7 +307,7 @@ struct TransportBar: View {
                     .font(.system(size: 13, weight: .bold))
                     .foregroundStyle(HW.text)
                     .lineLimit(1)
-                Text(session.tempoAdjustProgress.map { "Ajustando el audio al tempo… \(Int($0 * 100)) %" }
+                Text(session.tempoAdjustProgress.map { String(format: tr("Ajustando el audio al tempo… %@ %%"), "\(Int($0 * 100))") }
                      ?? session.statusMessage ?? "\(session.project.tracks.count) pistas · \(session.project.sections.count) secciones")
                     .font(.system(size: 10.5))
                     .foregroundStyle(HW.dim)
@@ -335,6 +335,10 @@ struct TransportBar: View {
                 TransportButton(systemName: "square.and.arrow.down", size: 28, action: onImport)
                     .help("Importar audio o MIDI (⌘I)")
                 exportButton
+                TransportButton(systemName: "sparkles", isActive: session.showIdeas, tint: HW.gold, size: 28) {
+                    session.showIdeas = true
+                }
+                .help("Ideas para el arreglo: analiza la canción y suma partes (⇧⌘I)")
                 TransportButton(systemName: "gearshape", size: 28) {
                     NotificationCenter.default.post(name: .worshipShowPreferences, object: nil)
                 }
@@ -448,26 +452,24 @@ struct CompactTransportBar: View {
     }
 }
 
-/// Marca de la barra: símbolo de encendido + "WORSHIP SOUNDS" (como la barra superior de los plugins).
+/// Marca de la barra: el logo de la app (la perilla con la W) + "WORSHIP SOUNDS".
 struct BrandMark: View {
     var body: some View {
         HStack(spacing: 7) {
-            ZStack {
-                Circle()
-                    .trim(from: 0.1, to: 0.9)
-                    .rotation(.degrees(-90))
-                    .stroke(HW.blue, style: StrokeStyle(lineWidth: 2, lineCap: .round))
-                    .frame(width: 15, height: 15)
-                Capsule().fill(HW.blue).frame(width: 2, height: 8).offset(y: -5)
-            }
-            .shadow(color: HW.blue.opacity(0.7), radius: 4)
+            Image("LogoW")
+                .resizable()
+                .interpolation(.high)
+                .frame(width: 28, height: 28)
+                .clipShape(RoundedRectangle(cornerRadius: 6.5, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 6.5, style: .continuous).strokeBorder(Color.white.opacity(0.12), lineWidth: 0.5))
+                .shadow(color: HW.gold.opacity(0.35), radius: 4)
             VStack(alignment: .leading, spacing: -2) {
                 Text("WORSHIP").font(.system(size: 11.5, weight: .regular)).tracking(1.4).foregroundStyle(HW.text)
                 Text("SOUNDS").font(.system(size: 11.5, weight: .regular)).tracking(1.4).foregroundStyle(HW.gold)
             }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Worship Sounds")
+        .accessibilityLabel("Worship DAW")
     }
 }
 

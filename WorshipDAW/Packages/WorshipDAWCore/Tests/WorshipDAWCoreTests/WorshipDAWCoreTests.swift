@@ -712,3 +712,210 @@ final class EditingLikeReaperTests: XCTestCase {
         XCTAssertEqual(clip.requiredFileName, "v@x2.00000.caf")
     }
 }
+
+final class ArrangerTests: XCTestCase {
+    /// Canción en Sol a 120 BPM: piano con G – D – Em – C (un acorde por compás) y un verso + coro.
+    private func song() -> Project {
+        var p = Project(name: "Ideas", bpm: 120, key: "G")
+        let piano = p.addTrack(name: "Piano", role: .instrument)
+        let bar = p.timeline.secondsPerBar
+        let chords = [[55, 59, 62], [50, 54, 57], [52, 55, 59], [48, 52, 55]]
+        var notes: [MIDINote] = []
+        for (i, chord) in chords.enumerated() {
+            for pitch in chord { notes.append(MIDINote(pitch: pitch, velocity: 90, start: Double(i) * bar, duration: bar * 0.9)) }
+        }
+        p.addMIDIClip(MIDIClip(name: "acordes", start: 0, duration: bar * 4, notes: notes), toTrack: piano.id)
+        p.sections = [SongSection(kind: .verse, start: 0, length: bar * 4), SongSection(kind: .chorus, start: bar * 4, length: bar * 4)]
+        return p
+    }
+
+    func testKeyParsing() {
+        XCTAssertEqual(SongKey(parsing: "G"), SongKey(tonic: 7, isMinor: false))
+        XCTAssertEqual(SongKey(parsing: "Bb"), SongKey(tonic: 10, isMinor: false))
+        XCTAssertEqual(SongKey(parsing: "F#m"), SongKey(tonic: 6, isMinor: true))
+        XCTAssertEqual(SongKey(parsing: "Sol m"), SongKey(tonic: 7, isMinor: true))
+        XCTAssertEqual(SongKey(parsing: "Re"), SongKey(tonic: 2, isMinor: false))
+        XCTAssertEqual(SongKey(tonic: 4, isMinor: true).name, "Em")
+    }
+
+    func testFindsTheChordsOfEachBar() {
+        let a = SongAnalyzer.analyze(song())
+        XCTAssertEqual(a.barCount, 8)
+        XCTAssertEqual(a.chords.prefix(4).map(\.name), ["G", "D", "Em", "C"])
+        XCTAssertEqual(Array(a.chordSources.prefix(4)), [.midi, .midi, .midi, .midi])
+        // El coro no tiene notas: repite la progresión de lo que hay (o una típica), marcada como sugerida.
+        XCTAssertEqual(a.chordSources[5], .suggested)
+        XCTAssertTrue(a.key.diatonicChords.contains(a.chords[6]))
+        XCTAssertEqual(a.sections.map(\.bars), [0..<4, 4..<8])
+        XCTAssertTrue(a.instruments.contains(.keys))
+        XCTAssertNil(a.detectedKey)
+    }
+
+    func testChordsFromAudioChroma() {
+        var p = Project(name: "Audio", bpm: 100, key: "D")
+        p.addTrack(name: "Guitarra")
+        var chroma: [Int: [Double]] = [:]
+        // Compás 0: D (re, fa#, la); compás 1: Bm (si, re, fa#).
+        var d = Array(repeating: 0.0, count: 12); d[2] = 1; d[6] = 0.8; d[9] = 0.9
+        var bm = Array(repeating: 0.0, count: 12); bm[11] = 1; bm[2] = 0.8; bm[6] = 0.7
+        chroma[0] = d
+        chroma[1] = bm
+        let a = SongAnalyzer.analyze(p, audioChroma: chroma)
+        XCTAssertEqual(a.chords[0].name, "D")
+        XCTAssertEqual(a.chords[1].name, "Bm")
+        XCTAssertEqual(a.chordSources[0], .audio)
+    }
+
+    func testDetectsAKeyDifferentFromTheProject() {
+        var p = song()
+        p.key = "Eb"
+        let a = SongAnalyzer.analyze(p)
+        XCTAssertEqual(a.detectedKey?.name, "G")
+    }
+
+    func testBassPlaysTheRootsOnTheDownbeat() {
+        let a = SongAnalyzer.analyze(song())
+        let notes = PartGenerator.generate(.bass, analysis: a, bars: 0..<4, seed: 1)
+        for bar in 0..<4 {
+            let downbeat = notes.first { abs($0.start - Double(bar) * a.secondsPerBar) < 1e-6 }
+            XCTAssertEqual(downbeat.map { $0.pitch % 12 }, a.chords[bar].root, "compás \(bar)")
+            XCTAssertTrue((28...52).contains(downbeat?.pitch ?? 0))
+        }
+    }
+
+    func testPadAndStringsStayOnChordTones() {
+        let a = SongAnalyzer.analyze(song())
+        for part in [ArrangementPart.pad, .strings, .keys] {
+            let notes = PartGenerator.generate(part, analysis: a, bars: 0..<8, seed: 3)
+            XCTAssertFalse(notes.isEmpty)
+            for n in notes {
+                let bar = Int((n.start + 1e-6) / a.secondsPerBar)
+                XCTAssertTrue(a.chords[bar].tones.contains(n.pitch % 12), "\(part) \(n.pitch) en el compás \(bar)")
+                XCTAssertLessThanOrEqual(n.end, Double(bar + 1) * a.secondsPerBar + a.secondsPerBar / 4)
+            }
+        }
+    }
+
+    func testCounterMelodyStaysInTheKey() {
+        let a = SongAnalyzer.analyze(song())
+        let notes = PartGenerator.generate(.counterMelody, analysis: a, bars: 0..<8, seed: 9)
+        XCTAssertFalse(notes.isEmpty)
+        XCTAssertTrue(notes.allSatisfy { a.key.contains($0.pitch) && (60...84).contains($0.pitch) })
+    }
+
+    func testDrumsFollowTheSectionEnergy() {
+        let a = SongAnalyzer.analyze(song())
+        let notes = PartGenerator.generate(.drums, analysis: a, bars: 0..<8, seed: 2)
+        XCTAssertTrue(notes.allSatisfy { $0.channel == 10 })
+        let bar = a.secondsPerBar, beat = bar / 4
+        for b in 0..<8 { XCTAssertTrue(notes.contains { $0.pitch == 36 && abs($0.start - Double(b) * bar) < 1e-6 }, "bombo en el 1 del compás \(b)") }
+        // Verso (energía media): caja en el 2. Coro: crash al empezar.
+        XCTAssertTrue(notes.contains { $0.pitch == 38 && abs($0.start - beat) < 1e-6 })
+        XCTAssertTrue(notes.contains { $0.pitch == 49 && abs($0.start - 4 * bar) < 1e-6 })
+        // Redoble al final del verso (lo que viene es más intenso).
+        XCTAssertTrue(notes.contains { [48, 45, 43].contains($0.pitch) && $0.start > 3 * bar })
+    }
+
+    func testVariantsAreReproducibleAndDifferent() {
+        let a = SongAnalyzer.analyze(song())
+        let one = PartGenerator.generate(.counterMelody, analysis: a, bars: 0..<8, seed: 11)
+        let again = PartGenerator.generate(.counterMelody, analysis: a, bars: 0..<8, seed: 11)
+        XCTAssertEqual(one.map(\.pitch), again.map(\.pitch))
+        let others = (12..<20).map { PartGenerator.generate(.counterMelody, analysis: a, bars: 0..<8, seed: UInt64($0)).map(\.start) }
+        XCTAssertTrue(others.contains { $0 != one.map(\.start) })
+    }
+
+    func testSuggestsWhatIsMissingFirst() {
+        let a = SongAnalyzer.analyze(song())
+        let s = ArrangementAdvisor.suggestions(for: a)
+        XCTAssertEqual(s.first?.part, .bass)
+        XCTAssertLessThan(s.firstIndex { $0.part == .keys }!, s.count)
+        XCTAssertGreaterThan(s.first { $0.part == .pad }!.priority, s.first { $0.part == .keys }!.priority)
+    }
+}
+
+final class SongWriterTests: XCTestCase {
+    private func plan(_ seed: UInt64 = 5, feel: SongFeel = .mid) -> SongPlan {
+        SongWriter.plan(key: SongKey(tonic: 2, isMinor: false), feel: feel, seed: seed)   // Re mayor
+    }
+
+    func testStructureAndHarmony() {
+        let p = plan()
+        XCTAssertEqual(p.sections.map(\.kind), [.intro, .verse, .preChorus, .chorus, .verse, .preChorus, .chorus, .bridge, .chorus, .outro])
+        XCTAssertEqual(p.chords.count, 64)
+        XCTAssertEqual(p.sections.last { $0.kind == .chorus }?.energy, 1.0)
+        let a = p.analysis
+        // El pre-coro termina en el V (La) y la canción en el I (Re); todo dentro de la tonalidad.
+        for section in a.sections where section.kind == .preChorus {
+            XCTAssertEqual(a.chords[section.bars.upperBound - 1].name, "A")
+        }
+        XCTAssertEqual(a.chords.last?.name, "D")
+        XCTAssertTrue(a.chords.allSatisfy { chord in chord.tones.allSatisfy { p.key.contains($0) } })
+        XCTAssertEqual(p.songSections.count, 10)
+    }
+
+    func testMelodyIsSingableAndTheChorusReturns() {
+        let p = plan()
+        let a = p.analysis
+        let melody = SongWriter.notes(.melody, plan: p, seed: 5)
+        XCTAssertGreaterThan(melody.count, 80)
+        XCTAssertTrue(melody.allSatisfy { p.key.contains($0.pitch) && (57...81).contains($0.pitch) })
+        // Sin saltos enormes entre notas seguidas (cantable).
+        let leaps = zip(melody, melody.dropFirst()).map { abs($0.pitch - $1.pitch) }
+        XCTAssertLessThanOrEqual(leaps.filter { $0 > 7 }.count, melody.count / 10)
+        // Intro y final sin voz.
+        let intro = a.sections[0].bars, outro = a.sections[9].bars
+        XCTAssertFalse(melody.contains { Int($0.start / a.secondsPerBar) < intro.upperBound || Int($0.start / a.secondsPerBar) >= outro.lowerBound })
+        // El primer y el segundo coro tienen la misma melodía; el coro final va más arriba.
+        func notes(in s: SongAnalysis.Section) -> [MIDINote] {
+            melody.filter { s.bars.contains(Int($0.start / a.secondsPerBar + 1e-6)) }
+        }
+        let choruses = a.sections.filter { $0.kind == .chorus }
+        XCTAssertEqual(notes(in: choruses[0]).map(\.pitch), notes(in: choruses[1]).map(\.pitch))
+        func average(_ n: [MIDINote]) -> Double { Double(n.map(\.pitch).reduce(0, +)) / Double(max(1, n.count)) }
+        XCTAssertGreaterThan(average(notes(in: choruses[2])), average(notes(in: choruses[0])))
+        XCTAssertGreaterThan(average(notes(in: choruses[0])), average(notes(in: a.sections[1])))
+        // Cada coro termina en la fundamental del acorde (cierra la frase).
+        if let last = notes(in: choruses[0]).last {
+            let bar = Int(last.start / a.secondsPerBar + 1e-6)
+            XCTAssertEqual(last.pitch % 12, a.chords[bar].root)
+        }
+    }
+
+    func testBassGroovesChangeWithTheSection() {
+        let p = plan()
+        let a = p.analysis
+        let bass = SongWriter.notes(.bass, plan: p, seed: 5)
+        func count(_ s: SongAnalysis.Section) -> Double {
+            Double(bass.filter { s.bars.contains(Int($0.start / a.secondsPerBar + 1e-6)) }.count) / Double(s.bars.count)
+        }
+        let verse = a.sections[1], chorus = a.sections[3], intro = a.sections[0]
+        XCTAssertGreaterThan(count(chorus), count(verse))
+        XCTAssertGreaterThan(count(verse), count(intro))
+        // Octavas en el coro (juego del bajo) y todas las notas en la tonalidad o de paso.
+        let chorusNotes = bass.filter { chorus.bars.contains(Int($0.start / a.secondsPerBar + 1e-6)) }
+        XCTAssertTrue(Set(chorusNotes.map(\.pitch)).count >= 3)
+        XCTAssertTrue(bass.allSatisfy { (24...60).contains($0.pitch) })
+    }
+
+    func testDrumsBuildAndPeak() {
+        let p = plan()
+        let a = p.analysis
+        let drums = SongWriter.notes(.drums, plan: p, seed: 5)
+        let pre = a.sections[2]
+        let lastPreBar = pre.bars.upperBound - 1
+        let build = drums.filter { $0.pitch == 38 && Int($0.start / a.secondsPerBar + 1e-6) == lastPreBar }
+        XCTAssertGreaterThanOrEqual(build.count, 12)                       // redoble de caja hacia el coro
+        let finalChorus = a.sections[8]
+        let kicks = drums.filter { $0.pitch == 36 && Int($0.start / a.secondsPerBar + 1e-6) == finalChorus.bars.lowerBound + 1 }
+        XCTAssertGreaterThanOrEqual(kicks.count, 4)                        // bombo en cada tiempo
+        // La intro empieza sin batería.
+        XCTAssertFalse(drums.contains { $0.start < a.secondsPerBar })
+    }
+
+    func testDifferentSeedsWriteDifferentSongs() {
+        let one = SongWriter.notes(.melody, plan: plan(1), seed: 1).map(\.pitch)
+        let two = SongWriter.notes(.melody, plan: plan(2), seed: 2).map(\.pitch)
+        XCTAssertNotEqual(one, two)
+    }
+}

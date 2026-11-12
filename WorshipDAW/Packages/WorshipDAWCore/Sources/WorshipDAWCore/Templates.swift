@@ -12,21 +12,21 @@ public enum ProjectTemplate: String, CaseIterable, Identifiable, Sendable {
 
     public var displayName: String {
         switch self {
-        case .empty: "Vacío"
-        case .fullBand: "Banda completa"
-        case .acoustic: "Acústico"
-        case .vocals: "Voces"
-        case .multitracks: "Multitracks en vivo"
+        case .empty: tr("Vacío")
+        case .fullBand: tr("Banda completa")
+        case .acoustic: tr("Acústico")
+        case .vocals: tr("Voces")
+        case .multitracks: tr("Multitracks en vivo")
         }
     }
 
     public var subtitle: String {
         switch self {
-        case .empty: "Empieza desde cero"
-        case .fullBand: "Batería, bajo, guitarras, keys, pad y voces"
-        case .acoustic: "Guitarra acústica, piano y voces"
-        case .vocals: "Voz líder, coros y pad"
-        case .multitracks: "Click, guía y stems para domingo"
+        case .empty: tr("Empieza desde cero")
+        case .fullBand: tr("Batería, bajo, guitarras, keys, pad y voces")
+        case .acoustic: tr("Guitarra acústica, piano y voces")
+        case .vocals: tr("Voz líder, coros y pad")
+        case .multitracks: tr("Click, guía y stems para domingo")
         }
     }
 
@@ -96,7 +96,7 @@ public enum ProjectTemplate: String, CaseIterable, Identifiable, Sendable {
     public func makeProject(name: String, bpm: Double = 72, key: String = "G", beatsPerBar: Int = 4) -> Project {
         var project = Project(name: name, bpm: bpm, beatsPerBar: beatsPerBar, key: key)
         for (trackName, color, role) in trackSpecs {
-            project.addTrack(name: trackName, color: color, role: role)
+            project.addTrack(name: tr(trackName), color: color, role: role)
         }
         var verse = 0
         for (kind, bars) in sectionSpecs {

@@ -142,10 +142,9 @@ final class AudioSettings {
             if bufferSize > 0 { CoreAudioDevices.setBufferSize(bufferSize, device: outID) }
             if let chosenOut, let unit = engine.outputNode.audioUnit {
                 if inputEnabled && CoreAudioDevices.channelCount(device: chosenOut, input: true) == 0 {
-                    lastError = "La salida elegida no tiene entradas: para grabar o escucharte, elige en entrada y salida "
-                        + "la misma interfaz (o \"Predeterminada\")."
+                    lastError = tr("La salida elegida no tiene entradas: para grabar o escucharte, elige en entrada y salida la misma interfaz (o \"Predeterminada\").")
                 } else if CoreAudioDevices.setCurrentDevice(chosenOut, on: unit) != noErr {
-                    lastError = "No se pudo usar la salida seleccionada."
+                    lastError = tr("No se pudo usar la salida seleccionada.")
                 }
             }
             actualBufferSize = CoreAudioDevices.bufferSize(device: outID)
@@ -163,7 +162,7 @@ final class AudioSettings {
         if sampleRate > 0 { try? session.setPreferredSampleRate(sampleRate) }
         if bufferSize > 0 { try? session.setPreferredIOBufferDuration(Double(bufferSize) / max(1, session.sampleRate)) }
         if let id = inputDeviceID, let port = session.availableInputs?.first(where: { $0.uid == id }) {
-            do { try session.setPreferredInput(port) } catch { lastError = "No se pudo usar la entrada seleccionada." }
+            do { try session.setPreferredInput(port) } catch { lastError = tr("No se pudo usar la entrada seleccionada.") }
         }
         if session.maximumInputNumberOfChannels > 1 {
             try? session.setPreferredInputNumberOfChannels(session.maximumInputNumberOfChannels)
@@ -180,7 +179,7 @@ final class AudioSettings {
         guard let inID = inputDeviceID.flatMap(CoreAudioDevices.deviceID(forUID:)),
               let unit = engine.inputNode.audioUnit else { return }
         if CoreAudioDevices.setCurrentDevice(inID, on: unit) != noErr {
-            lastError = "No se pudo usar la entrada seleccionada."
+            lastError = tr("No se pudo usar la entrada seleccionada.")
         }
         #endif
     }

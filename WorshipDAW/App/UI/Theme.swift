@@ -55,16 +55,16 @@ extension TrackColor {
 
     var displayName: String {
         switch self {
-        case .violet: "Violeta"
-        case .indigo: "Índigo"
-        case .sky: "Cielo"
-        case .teal: "Turquesa"
-        case .mint: "Menta"
-        case .lime: "Lima"
-        case .amber: "Ámbar"
-        case .coral: "Coral"
-        case .rose: "Rosa"
-        case .slate: "Pizarra"
+        case .violet: tr("Violeta")
+        case .indigo: tr("Índigo")
+        case .sky: tr("Cielo")
+        case .teal: tr("Turquesa")
+        case .mint: tr("Menta")
+        case .lime: tr("Lima")
+        case .amber: tr("Ámbar")
+        case .coral: tr("Coral")
+        case .rose: tr("Rosa")
+        case .slate: tr("Pizarra")
         }
     }
 }
@@ -172,7 +172,8 @@ extension Track {
             .contains { n.contains($0) }
     }
 
-    var regionTint: Color { isVocalOrGuitar ? HW.regionGold : HW.regionBlue }
+    /// Color de los clips: el color elegido para la pista, apagado hacia el gris del panel (como los ítems de REAPER).
+    var regionTint: Color { color.color.mix(Color(hex: 0x1C2027), 0.42) }
 
     /// Icono de la pista según su nombre o tipo.
     var symbol: String {

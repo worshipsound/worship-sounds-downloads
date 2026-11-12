@@ -17,9 +17,9 @@ struct MIDIMessage: Hashable, Sendable {
 
     var label: String {
         switch kind {
-        case .controlChange: "CC \(number) · canal \(channel)"
-        case .noteOn: "Nota \(number) · canal \(channel)"
-        case .pitchBend: "Pitch bend · canal \(channel)"
+        case .controlChange: String(format: tr("CC %@ · canal %@"), "\(number)", "\(channel)")
+        case .noteOn: String(format: tr("Nota %@ · canal %@"), "\(number)", "\(channel)")
+        case .pitchBend: String(format: tr("Pitch bend · canal %@"), "\(channel)")
         }
     }
 }
@@ -41,18 +41,18 @@ enum MIDITarget: Codable, Hashable, Sendable {
 
     var displayName: String {
         switch self {
-        case .trackVolume(let i): "Pista \(i + 1) · Volumen"
-        case .trackPan(let i): "Pista \(i + 1) · Paneo"
-        case .trackMute(let i): "Pista \(i + 1) · Mute"
-        case .trackSolo(let i): "Pista \(i + 1) · Solo"
-        case .trackArm(let i): "Pista \(i + 1) · Armar"
-        case .masterVolume: "Master · Volumen"
-        case .playStop: "Transporte · Reproducir/Detener"
-        case .record: "Transporte · Grabar"
-        case .repeatToggle: "Transporte · Repetir"
-        case .nextMarker: "Transporte · Siguiente marcador"
-        case .previousMarker: "Transporte · Marcador anterior"
-        case .goToStart: "Transporte · Ir al inicio"
+        case .trackVolume(let i): String(format: tr("Pista %@ · Volumen"), "\(i + 1)")
+        case .trackPan(let i): String(format: tr("Pista %@ · Paneo"), "\(i + 1)")
+        case .trackMute(let i): String(format: tr("Pista %@ · Mute"), "\(i + 1)")
+        case .trackSolo(let i): String(format: tr("Pista %@ · Solo"), "\(i + 1)")
+        case .trackArm(let i): String(format: tr("Pista %@ · Armar"), "\(i + 1)")
+        case .masterVolume: tr("Master · Volumen")
+        case .playStop: tr("Transporte · Reproducir/Detener")
+        case .record: tr("Transporte · Grabar")
+        case .repeatToggle: tr("Transporte · Repetir")
+        case .nextMarker: tr("Transporte · Siguiente marcador")
+        case .previousMarker: tr("Transporte · Marcador anterior")
+        case .goToStart: tr("Transporte · Ir al inicio")
         }
     }
 
@@ -132,13 +132,13 @@ final class MIDIManager {
         let notify = Self.makeNotifyBlock { [weak self] in self?.refreshSources() }
         var status = MIDIClientCreateWithBlock("Worship DAW" as CFString, &client, notify)
         guard status == noErr else {
-            errorMessage = "No se pudo iniciar MIDI (\(status))."
+            errorMessage = String(format: tr("No se pudo iniciar MIDI (%@)."), "\(status)")
             return
         }
         let receive = Self.makeReceiveBlock { [weak self] message in self?.handle(message) }
         status = MIDIInputPortCreateWithProtocol(client, "Entrada" as CFString, ._1_0, &port, receive)
         guard status == noErr else {
-            errorMessage = "No se pudo abrir el puerto MIDI (\(status))."
+            errorMessage = String(format: tr("No se pudo abrir el puerto MIDI (%@)."), "\(status)")
             return
         }
         refreshSources()

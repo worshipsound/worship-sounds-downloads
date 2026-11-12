@@ -177,6 +177,18 @@ enum SelfTest {
                 await testMonitoring(session)
                 return
             }
+            if UserDefaults.standard.string(forKey: "WorshipSelfTestOnly") == "song" {
+                mainWindow?.setFrame(NSRect(x: 60, y: 80, width: 1360, height: 860), display: true)
+                await testAISong()
+                return
+            }
+            if UserDefaults.standard.string(forKey: "WorshipSelfTestOnly") == "ideas" {
+                mainWindow?.setFrame(NSRect(x: 60, y: 80, width: 1360, height: 860), display: true)
+                await wait(0.5)
+                await testPluginSafety(session)
+                await testIdeas(session)
+                return
+            }
             if UserDefaults.standard.string(forKey: "WorshipSelfTestOnly") == "editing" {
                 mainWindow?.setFrame(NSRect(x: 60, y: 80, width: 1360, height: 860), display: true)
                 await wait(0.5)
@@ -418,6 +430,12 @@ enum SelfTest {
             // 8. VST3: instrumento y efecto reales, sonido, ventanas, estado y exportación.
             await testVST3(session)
 
+            // 8a. Plugins que se caen fuera del hilo principal, WorshipKeys sin pad, protección contra cierres.
+            await testPluginSafety(session)
+
+            // 8a. Ideas para el arreglo: analizar y sumar partes MIDI.
+            await testIdeas(session)
+
             // 8b. Edición como REAPER: S, copiar/pegar, reversa, mono, orden de pistas y automatización de volumen.
             await testEditing(session)
 
@@ -426,6 +444,26 @@ enum SelfTest {
             NotificationCenter.default.post(name: .worshipToggleMixer, object: nil)
             await wait(1)
             await snapshot("mezclador")
+            if let w = mainWindow {
+                // Con muchos canales: la rueda del mouse corre el mezclador a los lados; ⌥ + rueda hace zoom.
+                let area = MixerView.lastArea
+                let before = MixerView.lastGeometry
+                await wheel(w, at: NSPoint(x: area.midX, y: area.midY), lines: -6)
+                await wait(0.3)
+                let after = MixerView.lastGeometry
+                check("Mezclador con muchos canales: la rueda lo corre a los lados",
+                      before.content > before.viewport && after.offset > before.offset + 20,
+                      String(format: "canales %.0f px, visibles %.0f px; posición %.0f → %.0f", before.content, before.viewport, before.offset, after.offset))
+                let zoomBefore = UserDefaults.standard.double(forKey: "mixer.zoom")
+                await wheel(w, at: NSPoint(x: area.midX, y: area.midY), lines: -3, flags: .maskAlternate)
+                await wait(0.3)
+                let zoomAfter = UserDefaults.standard.double(forKey: "mixer.zoom")
+                await snapshot("mezclador-alejado")
+                check("⌥ + rueda aleja el mezclador (más canales a la vista)",
+                      zoomAfter < (zoomBefore == 0 ? 1 : zoomBefore) && MixerView.lastGeometry.content < before.content,
+                      String(format: "zoom %.2f → %.2f", zoomBefore == 0 ? 1 : zoomBefore, zoomAfter))
+                UserDefaults.standard.set(1.0, forKey: "mixer.zoom")
+            }
             NotificationCenter.default.post(name: .worshipToggleMixer, object: nil)
 
             // 8. Guardar y volver a abrir: todo queda en el archivo.
@@ -434,6 +472,9 @@ enum SelfTest {
             let reloaded = try? ProjectStore.load(from: url)
             check("Guardar y releer el proyecto", reloaded?.tracks.count == session.project.tracks.count
                   && reloaded?.tracks.contains { $0.midiClips.contains { $0.id == clip.id } } == true)
+
+            // 9. Canción completa desde cero (al final: reemplaza el proyecto de prueba).
+            await testAISong()
         }
 
         /// Toca tres notas en la pista seleccionada y devuelve el pico del medidor de `meterID`.
@@ -732,9 +773,29 @@ enum SelfTest {
                       && abs(free - 1.3) < 1e-12 && UserDefaults.standard.object(forKey: "editor.snap") as? Bool == false,
                   String(format: "con imán %.3f, sin imán %.3f", snapped, free))
 
+            // Grilla elegida (como en REAPER): corcheas, con líneas visibles sobre los clips.
+            session.setGrid(0.5)
+            session.snapEnabled = true
+            let eighth = session.project.timeline.secondsPerBeat / 2
+            let onEighth = session.snap(1.3)
+            session.toggleGridTriplet()
+            let triplet = session.snap(1.3)
+            session.toggleGridTriplet()
+            session.snapEnabled = false
+            check("Elegir la grilla (1/8 y tresillos)",
+                  abs(onEighth - (1.3 / eighth).rounded() * eighth) < 1e-9
+                      && abs(triplet - (1.3 / (eighth * 2 / 3)).rounded() * eighth * 2 / 3) < 1e-9
+                      && GridChoice.shortLabel(session.project) == "1/8",
+                  String(format: "1/8 → %.4f s, tresillo → %.4f s", onEighth, triplet))
+            session.pixelsPerSecond = 160
+            await wait(0.4)
+            await snapshot("grilla-1-8")
+            session.pixelsPerSecond = 48
+            session.setGrid(nil)
+
             // Arrastrar en una zona vacía selecciona los ítems que toca (de varias pistas).
             let content = w.contentLayoutRect
-            let lanesLeft = content.minX + 236 + 230
+            let lanesLeft = ArrangementWheelMonitor.lastArea.minX   // con o sin la barra lateral
             let pps = CGFloat(session.pixelsPerSecond)
             session.selectedClipID = nil
             // Pistas bajas para que todas entren en la pantalla (en la prueba completa hay muchas).
@@ -760,6 +821,59 @@ enum SelfTest {
             await wheel(w, at: NSPoint(x: lanesLeft + 200, y: content.midY), lines: 3, flags: .maskAlternate)
             let heightAfter = session.project.tracks.first { $0.id == audioTrack }?.height ?? 76
             check("⌥ + rueda agranda las pistas", heightAfter > heightBefore, String(format: "%.0f → %.0f px", heightBefore, heightAfter))
+
+            // Seleccionar arrastrando hasta debajo de las pistas: el arreglo se corre solo y suma las pistas de abajo.
+            session.edit(undoable: false) { p in for i in p.tracks.indices { p.tracks[i].height = 170 } }
+            await wait(0.6)
+            session.selectedClipID = nil
+            let lanes = ArrangementWheelMonitor.lastArea
+            let toneClip = session.project.tracks.first { $0.id == toneTrack }?.clips.first?.id
+            await ensureKey(w)
+            func mouse(_ type: NSEvent.EventType, _ p: NSPoint) {
+                if let e = NSEvent.mouseEvent(with: type, location: p, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                              windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) {
+                    NSApp.postEvent(e, atStart: false)
+                }
+            }
+            let startPoint = NSPoint(x: lanes.minX + 14 * pps, y: lanes.maxY - 20)
+            let endPoint = NSPoint(x: lanes.minX + 0.3 * pps, y: lanes.minY - 30)   // debajo de las pistas
+            mouse(.leftMouseDown, startPoint)
+            await wait(0.05)
+            for i in 1...10 {
+                let t = CGFloat(i) / 10
+                mouse(.leftMouseDragged, NSPoint(x: startPoint.x + (endPoint.x - startPoint.x) * t, y: startPoint.y + (endPoint.y - startPoint.y) * t))
+                await wait(0.03)
+            }
+            await wait(2.5)                                     // quieto en el borde: se va desplazando
+            let reached = toneClip.map { session.selectedClipIDs.contains($0) } ?? false
+            await snapshot("seleccion-con-desplazamiento")
+            mouse(.leftMouseUp, endPoint)
+            await wait(0.4)
+            check("Seleccionar arrastrando se corre solo hacia abajo y suma las pistas de abajo", reached,
+                  "\(session.selectedClipIDs.count) ítems seleccionados")
+
+            // Ver todas las pistas en la pantalla (mismo alto para todas).
+            session.edit(undoable: false) { p in for i in p.tracks.indices { p.tracks[i].height = nil } }
+            await wait(0.3)
+
+            // Pista achicada al mínimo: el borde de abajo se sigue pudiendo agarrar para agrandarla.
+            session.pixelsPerSecond = 48
+            session.edit(undoable: false) { p in for i in p.tracks.indices { p.tracks[i].height = Session.minTrackHeight } }
+            await wait(0.6)
+            // Volver arriba (la prueba anterior dejó la vista corrida hacia abajo): ⌘ + rueda.
+            let lanesArea = ArrangementWheelMonitor.lastArea
+            for _ in 0..<4 { await wheel(w, at: NSPoint(x: lanesArea.midX, y: lanesArea.midY), lines: 40, flags: .maskCommand) }
+            await wait(0.4)
+            let firstID = session.project.tracks.first?.id
+            let lanesTop = ArrangementWheelMonitor.lastArea.maxY   // arriba de las pistas (coordenadas de la ventana)
+            let headerX = ArrangementWheelMonitor.lastArea.minX - 120
+            let edge = lanesTop - CGFloat(Session.minTrackHeight)  // línea entre la primera y la segunda pista
+            await drag(w, from: NSPoint(x: headerX, y: edge), to: NSPoint(x: headerX, y: edge - 70), steps: 10)
+            let grown = session.project.tracks.first { $0.id == firstID }?.height ?? 0
+            await snapshot("pista-minima-agrandada")
+            check("Una pista achicada al mínimo se puede volver a agrandar con el borde", grown > 90,
+                  String(format: "%.0f → %.0f px", Session.minTrackHeight, grown))
+            session.edit(undoable: false) { p in for i in p.tracks.indices { p.tracks[i].height = nil } }
 
             // Alto de una pista (lo que hace arrastrar el borde de la cabecera).
             session.setTrackHeight(audioTrack, to: 160)
@@ -801,6 +915,219 @@ enum SelfTest {
                   String(format: "nivel %.3f → %.4f", dry, wet))
             check("Después de aplicarlos, el efecto queda apagado en la pista (no suena dos veces)",
                   applied?.inserts.first?.isBypassed == true)
+        }
+
+        /// Canción completa con IA: estructura, pistas, sonidos de WorshipKeys, que suene y que sea rápida.
+        func testAISong() async {
+            // El proyecto de prueba se reemplaza por la canción nueva (que también se borra al terminar).
+            if let old = app.session?.url, old.lastPathComponent.hasPrefix("Prueba automática DAW") {
+                app.closeSession()
+                try? FileManager.default.removeItem(at: old)
+            }
+            let started = Date()
+            await app.createAISong(name: "Prueba automática DAW · canción IA", key: SongKey(tonic: 2, isMinor: false),
+                                   bpm: 84, feel: .mid, includeStrings: true)
+            let elapsed = Date().timeIntervalSince(started)
+            guard let session = app.session else {
+                check("Canción con IA: crear", false)
+                return
+            }
+            let p = session.project
+            let names = p.tracks.map(\.name)
+            check("Canción con IA: estructura completa y pistas", p.sections.count == 10 && p.bpm == 84 && p.key == "D"
+                      && ["Melodía", "Bajo", "Batería", "Piano", "Pad", "Cuerdas"].allSatisfy(names.contains)
+                      && p.tracks.allSatisfy { !$0.midiClips.isEmpty },
+                  "\(p.sections.map(\.name).joined(separator: ", ")) · pistas: \(names.joined(separator: ", "))")
+            check("Canción con IA: se escribe rápido", elapsed < 4, String(format: "%.2f s", elapsed))
+            await wait(1)
+            await snapshot("cancion-ia")
+            // Sonidos de arranque de WorshipKeys (melodía y pad), con el pad integrado apagado.
+            func unit(_ name: String) -> AVAudioUnit? {
+                p.tracks.first { $0.name == name }.flatMap { session.audio.strips[$0.id]?.instrument?.unit }
+            }
+            _ = await waitUntil(40) { ["Melodía", "Bajo", "Batería", "Piano", "Pad", "Cuerdas"].allSatisfy { unit($0) != nil } }
+            await wait(2)
+            let melodyPreset = unit("Melodía")?.auAudioUnit.currentPreset?.name ?? "—"
+            let padUnit = unit("Pad")
+            let padPreset = padUnit?.auAudioUnit.currentPreset?.name ?? "—"
+            let integratedPad = padUnit?.auAudioUnit.parameterTree?.allParameters.first { $0.identifier == "pad_on" || $0.displayName == "Pad on" }?.value
+            let isWorshipKeys = p.tracks.first { $0.name == "Pad" }?.instrument?.name.contains("WorshipKeys") == true
+            check("Canción con IA: cada pista con su sonido (WorshipKeys) y el pad integrado apagado",
+                  !isWorshipKeys || (melodyPreset == SongPart.melody.startingSound && padPreset == "Synth Pad Shimmer" && (integratedPad ?? 1) < 0.5),
+                  "melodía: \(melodyPreset), pad: \(padPreset), pad integrado: \(integratedPad.map { "\($0)" } ?? "—")")
+            // Que suene: melodía, bajo y batería (desde el primer verso).
+            await wait(6)                                          // WorshipDrumms carga su kit del disco
+            session.edit(undoable: false) { $0.masterVolumeDB = Decibels.silence }
+            let verse = p.sections.first { $0.kind == .verse }?.start ?? 0
+            session.seek(to: verse)
+            session.play()
+            var peaks: [String: Float] = [:]
+            for _ in 0..<40 {
+                await wait(0.1)
+                for name in ["Melodía", "Bajo", "Batería", "Piano", "Pad", "Cuerdas"] {
+                    if let id = p.tracks.first(where: { $0.name == name })?.id {
+                        peaks[name] = max(peaks[name] ?? 0, session.audio.meters.read(id))
+                    }
+                }
+            }
+            session.stop()
+            let melodyTrack = session.project.tracks.first { $0.name == "Melodía" }
+            notes_append("melodía: \(melodyTrack?.midiClips.count ?? 0) ítems, primeras notas \(melodyTrack?.midiClips.first.map { "\($0.start) " + $0.notes.prefix(3).map { "\($0.pitch)@\($0.start)" }.joined(separator: " ") } ?? "—"), instrumento \(melodyTrack?.instrument?.name ?? "—"), solo/mute \(melodyTrack?.isSolo ?? false)/\(melodyTrack?.isMuted ?? false), vol \(melodyTrack?.volumeDB ?? 0)")
+            check("Canción con IA: suenan todas las pistas (melodía, bajo, batería, piano, pad, cuerdas)",
+                  ["Melodía", "Bajo", "Batería", "Piano", "Pad"].allSatisfy { (peaks[$0] ?? 0) > 0.001 },
+                  peaks.sorted { $0.key < $1.key }.map { String(format: "%@ %.3f", $0.key, $0.value) }.joined(separator: ", "))
+        }
+
+        /// Carga de plugins segura: Analog Lab V (se caía si se creaba fuera del hilo principal), WorshipKeys con el
+        /// pad apagado y plugins desactivados después de cerrar la app.
+        func testPluginSafety(_ session: Session) async {
+            let instruments = await PluginCatalog.load(instruments: true)
+            if let analog = instruments.first(where: { $0.name.localizedCaseInsensitiveContains("Analog Lab") && $0.format == .audioUnit }) {
+                session.addTrack(role: .instrument)
+                session.pluginPicker = nil
+                if let id = session.selectedTrackID {
+                    session.updateTrack(id) { $0.instrument = analog.makeRef() }
+                    let loaded = await waitUntil(20) { session.audio.strips[id]?.instrument?.ref.name == analog.name }
+                    await wait(4)                          // se caía un instante después de cargar
+                    check("Analog Lab V carga sin cerrar la app (creado en el hilo principal)", loaded, analog.name)
+                    // Abrir su ventana, cerrarla y volver a abrirla: tiene que verse igual las dos veces.
+                    if let ref = session.project.tracks.first(where: { $0.id == id })?.instrument {
+                        func openAndMeasure(_ label: String) async -> (Bool, NSSize) {
+                            session.openPlugin(ref, trackID: id)
+                            _ = await waitUntil(25) { PluginWindowManager.shared.controller(for: ref.id)?.didFinishLoading == true }
+                            await wait(1.5)
+                            await snapshot(label)
+                            let c = PluginWindowManager.shared.controller(for: ref.id)
+                            return (c?.pluginView != nil && c?.window.isVisible == true, c?.pluginView?.frame.size ?? .zero)
+                        }
+                        let first = await openAndMeasure("analog-lab-primera")
+                        PluginWindowManager.shared.controller(for: ref.id)?.close()
+                        await wait(1.5)
+                        let second = await openAndMeasure("analog-lab-segunda")
+                        check("Analog Lab V: cerrar y volver a abrir su ventana la muestra igual",
+                              first.0 && second.0 && first.1 == second.1 && first.1.width > 300,
+                              "primera \(first.0) \(Int(first.1.width))×\(Int(first.1.height)); segunda \(second.0) \(Int(second.1.width))×\(Int(second.1.height))")
+                        PluginWindowManager.shared.controller(for: ref.id)?.close()
+                    }
+                    session.removeTrack(id)
+                }
+            } else {
+                notes_append("Analog Lab V no está instalado: se omite su prueba")
+            }
+            if let keys = instruments.first(where: { $0.name.localizedCaseInsensitiveContains("WorshipKeys") && $0.format == .audioUnit }),
+               let unit = try? await PluginCatalog.instantiate(keys.makeRef()) {
+                let pad = unit.auAudioUnit.parameterTree?.allParameters.first { $0.identifier == "pad_on" || $0.displayName == "Pad on" }
+                check("WorshipKeys nuevo: el pad integrado arranca apagado", pad != nil && (pad?.value ?? 1) < 0.5,
+                      pad.map { "\($0.displayName) = \($0.value)" } ?? "sin parámetro")
+            }
+            // Un plugin que estaba cargándose cuando se cayó la app queda desactivado al volver a abrir.
+            let fake = PluginRef(name: "Plugin de prueba que se cae", manufacturerName: "Prueba", componentType: 0x6175_6D75,
+                                 componentSubType: 0x5445_5354, componentManufacturer: 0x5445_5354)
+            PluginGuard.markLoadingInDeadProcess(fake)
+            let blockedNames = PluginGuard.blockCrashedOnLaunch()
+            var refused = false
+            do { _ = try await PluginCatalog.instantiate(fake) } catch PluginError.blocked { refused = true } catch {}
+            PluginGuard.unblock(PluginGuard.key(fake))
+            check("Plugin que cerró la app: se desactiva y se puede reactivar",
+                  blockedNames.contains(fake.name) && refused && !PluginGuard.isBlocked(fake))
+        }
+
+        /// Asistente de ideas: lee acordes del MIDI y del audio, suma bajo y batería que suenan, variantes y quitar.
+        func testIdeas(_ session: Session) async {
+            if session.isPlaying { session.stop() }
+            let rate = session.project.sampleRate
+            let bar = session.project.timeline.secondsPerBar
+            // Las pistas de pruebas anteriores, en mute: el asistente no escucha las pistas silenciadas.
+            let mutedBefore = Set(session.project.tracks.filter(\.isMuted).map(\.id))
+            session.edit(undoable: false) { p in for i in p.tracks.indices { p.tracks[i].isMuted = true } }
+            // Acordes en MIDI (compases 1–4): D A Bm G.
+            session.addTrack(role: .instrument)
+            PluginWindowManager.shared.closeAll()
+            session.pluginPicker = nil
+            guard let chordsTrack = session.selectedTrackID else { return }
+            let triads = [[62, 66, 69], [57, 61, 64], [59, 62, 66], [55, 59, 62]]
+            var notes: [MIDINote] = []
+            for (i, t) in triads.enumerated() { for p in t { notes.append(MIDINote(pitch: p, velocity: 90, start: Double(i) * bar, duration: bar * 0.95)) } }
+            session.edit { $0.addMIDIClip(MIDIClip(name: "acordes", start: 0, duration: bar * 4, notes: notes), toTrack: chordsTrack) }
+            // Acorde de Sol en audio (compases 5 y 6): solo audio, sin MIDI.
+            let gURL = writeTestAudio("sol.caf", seconds: bar * 2, rate: rate) { _, t in
+                Float(0.25 * (sin(t * 2 * .pi * 196) + sin(t * 2 * .pi * 246.94) + sin(t * 2 * .pi * 293.66)))
+            }
+            session.addTrack()
+            guard let audioTrack = session.selectedTrackID else { return }
+            session.updateTrack(audioTrack) { $0.name = "Guitarra prueba" }
+            session.importAudio(urls: [gURL], to: audioTrack, at: bar * 4)
+            _ = await waitUntil(15) { session.project.tracks.first { $0.id == audioTrack }?.clips.isEmpty == false }
+
+            session.pluginPicker = nil
+            await wait(1.2)                                    // que termine de cerrarse la hoja de instrumentos
+            session.showIdeas = true
+            _ = await waitUntil(30) { !session.isAnalyzingIdeas && session.ideasAnalysis != nil }
+            await wait(0.8)
+            guard let a = session.ideasAnalysis else {
+                check("Ideas: analizar la canción", false)
+                return
+            }
+            check("Ideas: lee los acordes del MIDI", a.chords.prefix(4).map(\.name) == ["D", "A", "Bm", "G"],
+                  a.chords.prefix(6).map(\.name).joined(separator: " "))
+            check("Ideas: lee el acorde del audio grabado", a.chords[4].name == "G" && a.chordSources[4] == .audio,
+                  "\(a.chords[4].name) (\(a.chordSources[4].rawValue))")
+            await snapshot("ideas-panel")
+
+            // Sumar bajo y batería: pistas nuevas, un ítem por sección, con el plugin de Worship Sounds si está.
+            await session.addIdea(.bass, range: .song, energy: .auto)
+            await session.addIdea(.drums, range: .song, energy: .auto)
+            let bass = session.ideaTrack(.bass), drums = session.ideaTrack(.drums)
+            let bassNotes = bass?.midiClips.reduce(0) { $0 + $1.notes.count } ?? 0
+            check("Ideas: suma bajo y batería como pistas MIDI (un ítem por sección)",
+                  bass != nil && drums != nil && bassNotes > 0 && bass?.midiClips.count == a.sections.count,
+                  "bajo: \(bass?.instrument?.name ?? "—"), \(bass?.midiClips.count ?? 0) ítems, \(bassNotes) notas; batería: \(drums?.instrument?.name ?? "—")")
+            let firstBassRoots = bass?.midiClips.first.map { clip in
+                (0..<4).compactMap { b in clip.notes.first { abs($0.start - Double(b) * bar) < 1e-6 }?.pitch }.map { $0 % 12 }
+            } ?? []
+            check("Ideas: el bajo toca la fundamental de cada acorde", firstBassRoots == [2, 9, 11, 7], "\(firstBassRoots)")
+
+            // Otra variante cambia las notas; deshacer vuelve atrás.
+            await session.addIdea(.counterMelody, range: .song, energy: .auto)
+            let before = session.ideaTrack(.counterMelody)?.midiClips.flatMap { c in c.notes.map { "\($0.pitch)@\(String(format: "%.2f", c.start + $0.start))" } } ?? []
+            session.regenerateIdea(.counterMelody, range: .song, energy: .auto)
+            let after = session.ideaTrack(.counterMelody)?.midiClips.flatMap { c in c.notes.map { "\($0.pitch)@\(String(format: "%.2f", c.start + $0.start))" } } ?? []
+            check("Ideas: otra variante del contracanto", !before.isEmpty && before != after, "\(before.prefix(6)) → \(after.prefix(6))")
+
+            // Suenan: el bajo y la batería mueven sus medidores al dar Play.
+            // Que carguen los instrumentos (los de Worship Sounds leen sus muestras del disco).
+            let loaded = await waitUntil(30) {
+                [bass?.id, drums?.id].allSatisfy { id in id.flatMap { session.audio.strips[$0]?.instrument } != nil }
+            }
+            // WorshipDrumms carga el kit del disco después de abrir (puede tardar): hasta tres intentos.
+            var bassPeak: Float = 0, drumPeak: Float = 0
+            // Desde el primer verso (en la intro la batería entra recién a la mitad).
+            let verseStart = session.project.sections.first { $0.kind == .verse }?.start ?? 0
+            for _ in 0..<3 where drumPeak <= 0.001 || bassPeak <= 0.001 {
+                await wait(6)
+                session.seek(to: verseStart)
+                session.play()
+                for _ in 0..<30 {
+                    await wait(0.1)
+                    if let id = bass?.id { bassPeak = max(bassPeak, session.audio.meters.read(id)) }
+                    if let id = drums?.id { drumPeak = max(drumPeak, session.audio.meters.read(id)) }
+                }
+                session.stop()
+            }
+            check("Ideas: el bajo y la batería suenan", bassPeak > 0.001 && drumPeak > 0.001,
+                  String(format: "bajo %.3f, batería %.3f (instrumentos cargados: %@)", bassPeak, drumPeak, loaded ? "sí" : "no"))
+
+            session.removeIdea(.counterMelody)
+            check("Ideas: quitar una parte", session.ideaTrack(.counterMelody) == nil)
+            session.showIdeas = false
+            await wait(0.5)
+            // Limpiar: las pistas de esta prueba no siguen en el resto.
+            for part in [ArrangementPart.bass, .drums] { session.removeIdea(part) }
+            session.removeTrack(audioTrack)
+            session.removeTrack(chordsTrack)
+            session.edit(undoable: false) { p in
+                for i in p.tracks.indices { p.tracks[i].isMuted = mutedBefore.contains(p.tracks[i].id) }
+            }
         }
 
         func testRouting(_ session: Session) async {

@@ -1,0 +1,31 @@
+{
+  "sourceLanguage" : "es",
+  "strings" : {
+    "CFBundleDisplayName" : {
+      "shouldTranslate" : false
+    },
+    "CFBundleName" : {
+      "shouldTranslate" : false
+    },
+    "NSHumanReadableCopyright" : {
+      "shouldTranslate" : false
+    },
+    "NSMicrophoneUsageDescription" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Worship DAW uses the microphone or your audio interface to record vocals and instruments."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Worship DAW usa el micrófono o tu interfaz de audio para grabar voces e instrumentos."
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

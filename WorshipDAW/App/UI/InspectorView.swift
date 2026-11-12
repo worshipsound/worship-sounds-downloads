@@ -109,7 +109,7 @@ struct TrackInspector: View {
                 }
 
                 ModuleBox {
-                    label("Envíos · \(track.sends.count)")
+                    label(String(format: tr("Envíos · %@"), "\(track.sends.count)"))
                     ForEach(track.sends) { send in
                         VStack(alignment: .leading, spacing: 4) {
                             HStack(spacing: 6) {
@@ -155,7 +155,7 @@ struct TrackInspector: View {
                                 if let ref = track.instrument { session.openPlugin(ref, trackID: id) }
                                 else { session.chooseInstrument(for: id) }
                             } label: {
-                                Label(track.instrument?.name ?? "Elegir instrumento", systemImage: "pianokeys")
+                                Label(track.instrument?.name ?? tr("Elegir instrumento"), systemImage: "pianokeys")
                                     .lineLimit(1)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                             }
@@ -180,7 +180,7 @@ struct TrackInspector: View {
                                     .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
-                            .help(ref.isBypassed ? "Activar" : "Bypass")
+                            .help(ref.isBypassed ? tr("Activar") : tr("Bypass"))
                             Button { session.openPlugin(ref, trackID: id) } label: {
                                 Text(ref.name)
                                     .lineLimit(1)
@@ -233,15 +233,15 @@ struct TrackInspector: View {
                             .controlSize(.mini)
                     }
                     HStack(spacing: 18) {
-                        eqKnob(track, "Graves", \.lowGain)
-                        eqKnob(track, "Medios", \.midGain)
-                        eqKnob(track, "Agudos", \.highGain)
+                        eqKnob(track, "EQ Graves", \.lowGain)
+                        eqKnob(track, "EQ Medios", \.midGain)
+                        eqKnob(track, "EQ Agudos", \.highGain)
                     }
                     .frame(maxWidth: .infinity)
                 }
 
                 ModuleBox {
-                    label("Volumen · \(formatDB(track.volumeDB)) dB   Paneo · \(formatPan(track.pan))")
+                    label(String(format: tr("Volumen · %@ dB   Paneo · %@"), formatDB(track.volumeDB), formatPan(track.pan)))
                     Slider(value: Binding(get: { Fader.position(for: track.volumeDB) },
                                           set: { p in session.updateTrack(id, undoable: false) { $0.volumeDB = (Fader.db(for: p) * 10).rounded() / 10 } }),
                            in: 0...1, onEditingChanged: { if $0 { session.beginGesture() } })
@@ -298,7 +298,7 @@ struct TrackInspector: View {
     }
 
     private func label(_ text: String) -> some View {
-        Text(text.uppercased())
+        Text(tr(text).uppercased())
             .font(.system(size: 10, weight: .bold))
             .tracking(0.6)
             .foregroundStyle(HW.gold.opacity(0.85))

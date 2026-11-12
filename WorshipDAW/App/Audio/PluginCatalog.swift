@@ -42,10 +42,93 @@ struct AvailablePlugin: Identifiable, Hashable {
 
 enum PluginError: LocalizedError {
     case instantiationFailed(String)
+    /// Cerró la app al cargarse: queda desactivado hasta que se reactive en Preferencias › Plugins.
+    case blocked(String)
     var errorDescription: String? {
         switch self {
-        case .instantiationFailed(let name): "No se pudo cargar el plugin \(name)."
+        case .instantiationFailed(let name): String(format: tr("No se pudo cargar el plugin %@."), "\(name)")
+        case .blocked(let name):
+            String(format: tr("%@ está desactivado porque cerró Worship DAW al cargarse. Puedes reactivarlo en Preferencias › Plugins."), name)
         }
+    }
+}
+
+/// Protección contra plugins que cierran la app al cargarse (como hace REAPER): mientras un plugin se carga queda
+/// anotado; si la app se cae en ese momento, al volver a abrirla ese plugin se desactiva y los proyectos abren igual.
+@MainActor
+enum PluginGuard {
+    static let loadingKey = "plugins.loading"
+    static let blockedKey = "plugins.blocked"
+
+    static func key(_ ref: PluginRef) -> String {
+        "\(ref.componentType)-\(ref.componentSubType)-\(ref.componentManufacturer)"
+    }
+
+    /// Plugins cargándose ahora, de cada copia abierta de la app: "pid:clave" → nombre.
+    private static var loading: [String: String] {
+        get { UserDefaults.standard.dictionary(forKey: loadingKey) as? [String: String] ?? [:] }
+        set { UserDefaults.standard.set(newValue, forKey: loadingKey) }
+    }
+
+    private static var pid: Int32 { ProcessInfo.processInfo.processIdentifier }
+    private static func entry(_ ref: PluginRef) -> String { "\(pid):\(key(ref))" }
+
+    /// Plugins desactivados (clave → nombre).
+    static var blocked: [String: String] {
+        get { UserDefaults.standard.dictionary(forKey: blockedKey) as? [String: String] ?? [:] }
+        set { UserDefaults.standard.set(newValue, forKey: blockedKey) }
+    }
+
+    static func isBlocked(_ ref: PluginRef) -> Bool { blocked[key(ref)] != nil }
+
+    static func willLoad(_ ref: PluginRef) {
+        loading[entry(ref)] = ref.name
+    }
+
+    /// Para la prueba automática: anota una carga de una copia de la app que ya no existe (como si se hubiera caído).
+    static func markLoadingInDeadProcess(_ ref: PluginRef) {
+        loading["999999:\(key(ref))"] = ref.name
+    }
+
+    /// Algunos plugins se caen un instante después de abrir (al preparar su interfaz): se espera unos segundos.
+    static func didLoad(_ ref: PluginRef) {
+        let k = entry(ref)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 6) {
+            MainActor.assumeIsolated { loading[k] = nil }
+        }
+    }
+
+    /// Al cerrar la app normalmente no queda nada "cargándose" (solo lo de esta copia de la app).
+    static func clearLoading() {
+        loading = loading.filter { !$0.key.hasPrefix("\(pid):") }
+    }
+
+    /// Al abrir la app: lo que una copia que ya no está abierta estaba cargando cuando se cerró queda desactivado.
+    /// (Las cargas de otra copia que sigue abierta no cuentan.) Devuelve los nombres.
+    static func blockCrashedOnLaunch() -> [String] {
+        var crashed: [String: String] = [:]
+        var remaining: [String: String] = [:]
+        for (entry, name) in loading {
+            let parts = entry.split(separator: ":", maxSplits: 1)
+            guard parts.count == 2, let owner = Int32(parts[0]) else { continue }
+            if owner == pid || kill(owner, 0) == 0 {
+                remaining[entry] = name                // esta copia, u otra que sigue abierta
+            } else {
+                crashed[String(parts[1])] = name
+            }
+        }
+        loading = remaining
+        guard !crashed.isEmpty else { return [] }
+        var list = blocked
+        for (k, name) in crashed { list[k] = name }
+        blocked = list
+        return crashed.values.sorted()
+    }
+
+    static func unblock(_ key: String) {
+        var list = blocked
+        list[key] = nil
+        blocked = list
     }
 }
 
@@ -147,7 +230,10 @@ enum PluginCatalog {
                                   componentFlags: 0, componentFlagsMask: 0)
     }
 
+    /// Crea el plugin en el hilo principal: varios (Arturia, por ejemplo) se caen si se crean en otro hilo.
+    @MainActor
     static func instantiate(_ ref: PluginRef) async throws -> AVAudioUnit {
+        if PluginGuard.isBlocked(ref) { throw PluginError.blocked(ref.name) }
         #if os(macOS)
         // Un VST3 recién instalado puede estar escaneándose todavía: esperar a que quede registrado.
         if isVST3Code(ref.componentManufacturer), await !VST3Catalog.shared.isRegistered(ref) {
@@ -158,6 +244,8 @@ enum PluginCatalog {
         }
         #endif
         let desc = description(for: ref)
+        PluginGuard.willLoad(ref)
+        defer { PluginGuard.didLoad(ref) }
         let unit: AVAudioUnit = try await withCheckedThrowingContinuation { continuation in
             AVAudioUnit.instantiate(with: desc, options: []) { unit, error in
                 if let unit {
@@ -171,8 +259,21 @@ enum PluginCatalog {
            let state = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] {
             unit.auAudioUnit.fullState = state
         }
+        if ref.state == nil { applyFreshDefaults(to: unit, ref: ref) }
         unit.auAudioUnit.shouldBypassEffect = ref.isBypassed
         return unit
+    }
+
+    /// Ajustes al cargar un plugin por primera vez (sin estado guardado).
+    @MainActor
+    static func applyFreshDefaults(to unit: AVAudioUnit, ref: PluginRef) {
+        // WorshipKeys trae el pad integrado prendido en su preset de inicio: arranca apagado y lo prende quien quiera.
+        if ref.name.localizedCaseInsensitiveContains("WorshipKeys"),
+           let pad = unit.auAudioUnit.parameterTree?.allParameters.first(where: {
+               $0.identifier == "pad_on" || $0.displayName.caseInsensitiveCompare("Pad on") == .orderedSame
+           }) {
+            pad.value = 0
+        }
     }
 
     static func serializedState(of unit: AVAudioUnit) -> Data? {

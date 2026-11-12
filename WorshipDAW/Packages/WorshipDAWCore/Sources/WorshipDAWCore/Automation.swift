@@ -104,3 +104,8 @@ public struct VolumeEnvelope: Codable, Hashable, Sendable {
         for i in points.indices { points[i].time *= factor }
     }
 }
+
+/// Texto de la interfaz en el idioma de la app (la clave es el texto en español; ver la app).
+func tr(_ key: String) -> String {
+    Bundle.main.localizedString(forKey: key, value: key, table: nil)
+}

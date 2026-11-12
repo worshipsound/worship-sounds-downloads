@@ -150,7 +150,7 @@ final class VST3Catalog {
         await Task.detached(priority: .utility) {
             var module = CachedModule(path: path, modified: modified, size: size, classes: [], error: nil)
             guard let executable = Bundle.main.executableURL else {
-                module.error = "No se encontró el ejecutable"
+                module.error = tr("No se encontró el ejecutable")
                 return module
             }
             let process = Process()
@@ -172,10 +172,10 @@ final class VST3Catalog {
             guard process.terminationStatus == 0,
                   let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
                 let crashed = process.terminationReason == .uncaughtSignal || process.terminationStatus == 3
-                module.error = crashed ? "El plugin se cerró al cargarlo" : "No respondió al escanearlo"
+                module.error = crashed ? tr("El plugin se cerró al cargarlo") : tr("No respondió al escanearlo")
                 return module
             }
-            if let error = object["error"] as? String { module.error = error }
+            if let error = object[tr("error")] as? String { module.error = error }
             let classes = object["classes"] as? [[String: Any]] ?? []
             module.classes = classes.compactMap { c in
                 guard let uid = c["uid"] as? String, let name = c["name"] as? String else { return nil }
