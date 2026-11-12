@@ -140,6 +140,8 @@ final class AudioEngine {
     private var latestProject: Project?
     private var startPosition: TimeInterval = 0
     private(set) var isPlaying = false
+    /// Exportando (render sin conexión): los avisos de cambio de dispositivo se ignoran mientras tanto.
+    private var isExporting = false
 
     private var inputPrepared = false
     private var recordingFile: AVAudioFile?
@@ -182,11 +184,12 @@ final class AudioEngine {
         ) { [weak self] _ in
             MainActor.assumeIsolated {
                 // Cambió el dispositivo de salida (auriculares, interfaz…): reiniciar.
-                guard let self else { return }
+                // Durante una exportación (render sin conexión) no se toca nada: al terminar se reconecta sola.
+                guard let self, !self.engine.isInManualRenderingMode, !self.isExporting else { return }
                 let wasPlaying = self.isPlaying
                 let position = self.currentPosition
                 self.isPlaying = false
-                self.connectMasterOutput()
+                _ = self.guarded("reconectar la salida de audio") { self.connectMasterOutput() }
                 try? self.start()
                 if wasPlaying, let project = self.latestProject {
                     self.play(project: project, from: position)
@@ -379,9 +382,8 @@ final class AudioEngine {
     /// Conecta el fader master a la salida con el formato del dispositivo (o el del render offline al exportar).
     /// Solo con el motor detenido.
     func connectMasterOutput() {
-        if engine.isRunning, !engine.isInManualRenderingMode {
-            engine.stop()
-        }
+        // AVAudioEngine no permite desconectar la salida en marcha (ni en un render sin conexión).
+        if engine.isRunning { engine.stop() }
         engine.disconnectNodeOutput(masterBus)
         var output: AVAudioFormat?
         if engine.isInManualRenderingMode {
@@ -974,6 +976,8 @@ final class AudioEngine {
                    progress: @escaping (Double) -> Void) async throws {
         let length = project.contentEnd + tail
         guard length > tail else { throw EngineError.exportFailed("el proyecto está vacío") }
+        isExporting = true
+        defer { isExporting = false }
         stop()
         engine.stop()
         let clickVolume = clickBus.outputVolume

@@ -12,13 +12,15 @@ struct TrackHeaderView: View {
     let track: Track
     var compact = false
     var onShowInspector: () -> Void = {}
-    /// Alto de cada pista (para saber cuántos lugares se movió al arrastrar la cabecera).
-    var rowHeight: CGFloat = 76
+    /// Alto y posición de las pistas (para saber adónde se movió al arrastrar la cabecera).
+    var layout: TrackLayout? = nil
+    var defaultHeight: CGFloat = 76
 
     @State private var isRenaming = false
     @State private var renameText = ""
     /// Arrastre vertical de la cabecera para cambiar el orden de las pistas.
     @State private var reorderOffset: CGFloat = 0
+    @State private var resizeStart: Double?
 
     private var isSelected: Bool { session.selectedTrackID == track.id }
 
@@ -146,6 +148,7 @@ struct TrackHeaderView: View {
         .overlay(alignment: .top) { Rectangle().fill(Color.white.opacity(0.07)).frame(height: 1) }
         .overlay(alignment: .bottom) { Rectangle().fill(Color.black).frame(height: 1) }
         .contentShape(Rectangle())
+        .overlay(alignment: .bottom) { if !compact { resizeHandle } }
         .offset(y: reorderOffset)
         .shadow(color: reorderOffset == 0 ? .clear : .black.opacity(0.6), radius: 10, y: 4)
         .zIndex(reorderOffset == 0 ? 0 : 10)
@@ -153,15 +156,21 @@ struct TrackHeaderView: View {
             // Arrastrar la cabecera hacia arriba o abajo cambia el orden de las pistas.
             DragGesture(minimumDistance: 8)
                 .onChanged { g in
+                    guard resizeStart == nil else { return }
                     if reorderOffset == 0 { session.selectedTrackID = track.id }
                     let index = session.project.trackIndex(track.id) ?? 0
-                    let count = session.project.tracks.count
-                    reorderOffset = min(CGFloat(count - 1 - index) * rowHeight, max(-CGFloat(index) * rowHeight, g.translation.height))
+                    let layout = layout ?? TrackLayout(tracks: session.project.tracks, defaultHeight: defaultHeight)
+                    let top = -layout.y(index)
+                    let bottom = layout.total - layout.y(index) - layout.height(index)
+                    reorderOffset = min(bottom, max(top, g.translation.height))
                 }
                 .onEnded { _ in
-                    let steps = Int((reorderOffset / rowHeight).rounded())
+                    guard reorderOffset != 0 else { return }
+                    let index = session.project.trackIndex(track.id) ?? 0
+                    let layout = layout ?? TrackLayout(tracks: session.project.tracks, defaultHeight: defaultHeight)
+                    let target = layout.target(from: index, dy: reorderOffset)
                     reorderOffset = 0
-                    session.moveTrack(track.id, by: steps)
+                    session.moveTrack(track.id, by: target - index)
                 }
         )
         .onTapGesture(count: 2) {
@@ -205,6 +214,12 @@ struct TrackHeaderView: View {
             Menu {
                 EnvelopeMenuItems(session: session, track: track)
             } label: { Label("Automatización de volumen", systemImage: "point.topleft.down.to.point.bottomright.curvepath") }
+            if !track.isInstrument {
+                Button { session.applyTrackFX(to: Set(track.clips.map(\.id))) } label: {
+                    Label("Aplicar los efectos prendidos a todo el audio de la pista", systemImage: "wand.and.stars")
+                }
+                .disabled(track.clips.isEmpty || !track.inserts.contains { !$0.isBypassed })
+            }
             Button { onShowInspector() } label: { Label("Inspector", systemImage: "slider.horizontal.3") }
             Divider()
             Button { session.moveTrack(track.id, by: -1) } label: { Label("Subir pista", systemImage: "arrow.up") }
@@ -224,6 +239,39 @@ struct TrackHeaderView: View {
     }
 }
 
+extension TrackHeaderView {
+    /// Borde de abajo de la cabecera: arrastrar para hacer la pista más alta o más baja (como en REAPER).
+    var resizeHandle: some View {
+        Rectangle()
+            .fill(Color.white.opacity(0.001))
+            .frame(height: 7)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                    .onChanged { g in
+                        if resizeStart == nil { resizeStart = track.height ?? Double(defaultHeight) }
+                        let h = min(Session.maxTrackHeight, max(Session.minTrackHeight, (resizeStart ?? 76) + g.translation.height))
+                        session.trackHeightPreview = (track.id, h)
+                    }
+                    .onEnded { _ in
+                        if let preview = session.trackHeightPreview { session.setTrackHeight(track.id, to: preview.height) }
+                        session.trackHeightPreview = nil
+                        resizeStart = nil
+                    }
+            )
+            .onTapGesture(count: 2) {
+                // Doble clic en el borde: alto normal.
+                session.setTrackHeight(track.id, to: Double(defaultHeight))
+            }
+            #if os(macOS)
+            .onHover { inside in
+                if inside { NSCursor.resizeUpDown.push() } else { NSCursor.pop() }
+            }
+            #endif
+            .help("Arrastra para cambiar el alto de la pista (doble clic: alto normal)")
+    }
+}
+
 // MARK: - Carril de pista
 
 struct TrackLaneView: View, Equatable {
@@ -235,12 +283,13 @@ struct TrackLaneView: View, Equatable {
     let visibleEnd: Double
     let sampleRate: Double
     let viewport: ArrangementViewport
+    let layout: TrackLayout
 
     /// Un carril solo se redibuja si cambió su pista o el bloque visible (no al mover faders de otras pistas).
     nonisolated static func == (lhs: TrackLaneView, rhs: TrackLaneView) -> Bool {
         lhs.track == rhs.track && lhs.trackIndex == rhs.trackIndex && lhs.trackHeight == rhs.trackHeight
             && lhs.visibleStart == rhs.visibleStart && lhs.visibleEnd == rhs.visibleEnd
-            && lhs.sampleRate == rhs.sampleRate
+            && lhs.sampleRate == rhs.sampleRate && lhs.layout == rhs.layout
     }
 
     var body: some View {
@@ -259,18 +308,20 @@ struct TrackLaneView: View, Equatable {
                     session.selectedClipID = nil
                     session.seek(to: session.snap(Double(location.x) / session.pixelsPerSecond))
                 }
+                .gesture(marqueeGesture)
             LiveRecordingOverlay(session: session, trackID: track.id, isInstrument: track.isInstrument,
                                  trackHeight: trackHeight, tint: track.color.color)
             ForEach(track.midiClips) { clip in
                 if clip.end >= visibleStart - 1 && clip.start <= visibleEnd + 1 {
-                    MIDIClipView(session: session, clip: clip, track: track, trackIndex: trackIndex, trackHeight: trackHeight)
+                    MIDIClipView(session: session, clip: clip, track: track, trackIndex: trackIndex, trackHeight: trackHeight,
+                                 layout: layout)
                 }
             }
             ForEach(track.clips) { clip in
                 if clip.end >= visibleStart - 1 && clip.start <= visibleEnd + 1 {
                     ClipView(session: session, clip: clip, track: track, trackIndex: trackIndex,
                              trackHeight: trackHeight, visibleStart: visibleStart, visibleEnd: visibleEnd,
-                             sampleRate: sampleRate, viewport: viewport)
+                             sampleRate: sampleRate, viewport: viewport, layout: layout)
                 }
             }
             if track.volumeEnvelope.isVisible {
@@ -278,6 +329,26 @@ struct TrackLaneView: View, Equatable {
                                       visibleStart: visibleStart, visibleEnd: visibleEnd)
             }
         }
+    }
+}
+
+extension TrackLaneView {
+    /// Arrastrar en una zona vacía dibuja un rectángulo y selecciona los ítems que toca (de varias pistas).
+    var marqueeGesture: some Gesture {
+        DragGesture(minimumDistance: 4, coordinateSpace: .named(ArrangementView.lanesSpace))
+            .onChanged { g in
+                if session.marquee == nil {
+                    endTextEditing()
+                    session.beginMarquee(adding: selectionModifierHeld())
+                }
+                let a = g.startLocation, b = g.location
+                let rect = CGRect(x: min(a.x, b.x), y: min(a.y, b.y), width: abs(a.x - b.x), height: abs(a.y - b.y))
+                let pps = session.pixelsPerSecond
+                let first = layout.index(atY: rect.minY), last = layout.index(atY: rect.maxY)
+                session.updateMarquee(rect, from: Double(rect.minX) / pps, to: Double(rect.maxX) / pps,
+                                      tracks: min(first, last)...max(first, last))
+            }
+            .onEnded { _ in session.endMarquee() }
     }
 }
 
@@ -293,12 +364,14 @@ struct ClipView: View {
     let visibleEnd: Double
     let sampleRate: Double
     let viewport: ArrangementViewport
+    let layout: TrackLayout
 
     @State private var moveDelta: Double = 0
     @State private var laneDelta: Int = 0
     @State private var trimStartDelta: Double = 0
     @State private var trimEndDelta: Double = 0
     @State private var isDragging = false
+    @State private var isStretching = false
 
     private var isSelected: Bool { session.selectedClipIDs.contains(clip.id) }
     private var pps: Double { session.pixelsPerSecond }
@@ -371,7 +444,7 @@ struct ClipView: View {
         }
         .gesture(canDirectDrag ? moveGesture : nil)
         .contextMenu { ClipContextMenu(session: session, clip: clip) }
-        .offset(x: clipX, y: 4 + CGFloat(effectiveLanes) * trackHeight)
+        .offset(x: clipX, y: 4 + layout.distance(from: trackIndex, to: trackIndex + effectiveLanes))
         .zIndex(isDragging ? 10 : 0)
     }
 
@@ -386,9 +459,7 @@ struct ClipView: View {
                 }
                 let raw = clip.start + Double(g.translation.width) / pps
                 moveDelta = session.snap(raw) - clip.start
-                let maxIndex = session.project.tracks.count - 1
-                let target = min(maxIndex, max(0, trackIndex + Int((g.translation.height / trackHeight).rounded())))
-                laneDelta = target - trackIndex
+                laneDelta = layout.target(from: trackIndex, dy: g.translation.height) - trackIndex
                 if session.selectedClipIDs.count > 1 {
                     let drag = Session.ItemDrag(dt: moveDelta, lanes: laneDelta)
                     if session.itemDrag != drag { session.itemDrag = drag }
@@ -426,29 +497,34 @@ struct ClipView: View {
             .gesture(
                 DragGesture(minimumDistance: 1, coordinateSpace: .global)
                     .onChanged { g in
+                        // Con ⌥ el borde estira o comprime el audio en el tiempo (como en REAPER), sin cambiar la afinación.
+                        isStretching = optionKeyHeld()
                         let dt = Double(g.translation.width) / pps
                         if leading {
-                            let earliest = clip.start - clip.offset
+                            let earliest = isStretching ? 0 : clip.start - clip.offset
                             let target = session.snap(clip.start + dt)
                             let clamped = min(max(target, earliest, 0), clip.end - 0.05)
                             trimStartDelta = clamped - clip.start
                         } else {
-                            let maxEnd = clip.start + (clip.sourceDuration - clip.offset)
+                            let maxEnd = isStretching ? .infinity : clip.start + (clip.sourceDuration - clip.offset)
                             let target = session.snap(clip.end + dt)
                             let clamped = min(max(target, clip.start + 0.05), maxEnd)
                             trimEndDelta = clamped - clip.end
                         }
                     }
                     .onEnded { _ in
-                        if leading {
-                            let newStart = clip.start + trimStartDelta
+                        let newStart = clip.start + trimStartDelta
+                        let newEnd = clip.end + trimEndDelta
+                        if isStretching {
+                            session.stretchClip(clip.id, start: newStart, end: newEnd)
+                        } else if leading {
                             session.edit { $0.trimClipStart(clip.id, to: newStart) }
                         } else {
-                            let newEnd = clip.end + trimEndDelta
                             session.edit { $0.trimClipEnd(clip.id, to: newEnd) }
                         }
                         trimStartDelta = 0
                         trimEndDelta = 0
+                        isStretching = false
                     }
             )
             #if os(macOS)
@@ -456,7 +532,18 @@ struct ClipView: View {
                 if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
             }
             #endif
+            .help("Arrastra para recortar; con ⌥ estira o comprime el audio sin cambiar el tono")
     }
+}
+
+/// ¿⌥ apretada?
+@MainActor
+func optionKeyHeld() -> Bool {
+    #if os(macOS)
+    return NSEvent.modifierFlags.contains(.option)
+    #else
+    return false
+    #endif
 }
 
 /// Toma en curso dibujada en vivo: región roja que crece con el cursor y, en pistas MIDI, las notas que vas tocando.
@@ -659,6 +746,7 @@ struct MIDIClipView: View {
     let track: Track
     let trackIndex: Int
     let trackHeight: CGFloat
+    let layout: TrackLayout
 
     @State private var moveDelta: Double = 0
     @State private var laneDelta = 0
@@ -808,7 +896,7 @@ struct MIDIClipView: View {
                 Label("Eliminar", systemImage: "trash")
             }
         }
-        .offset(x: CGFloat((clip.start + effectiveMove + trimStartDelta) * pps), y: 4 + CGFloat(effectiveLanes) * trackHeight)
+        .offset(x: CGFloat((clip.start + effectiveMove + trimStartDelta) * pps), y: 4 + layout.distance(from: trackIndex, to: trackIndex + effectiveLanes))
         .zIndex(isDragging ? 10 : 0)
     }
 
@@ -821,8 +909,7 @@ struct MIDIClipView: View {
                     session.selectedTrackID = track.id
                 }
                 moveDelta = session.snap(clip.start + Double(g.translation.width) / pps) - clip.start
-                let maxIndex = session.project.tracks.count - 1
-                laneDelta = min(maxIndex, max(0, trackIndex + Int((g.translation.height / trackHeight).rounded()))) - trackIndex
+                laneDelta = layout.target(from: trackIndex, dy: g.translation.height) - trackIndex
                 if session.selectedClipIDs.count > 1 {
                     let drag = Session.ItemDrag(dt: moveDelta, lanes: laneDelta)
                     if session.itemDrag != drag { session.itemDrag = drag }
@@ -911,6 +998,11 @@ struct ClipContextMenu: View {
                 }
             }
         } label: { Label("Estéreo / mono", systemImage: "speaker.wave.2") }
+        Button {
+            session.applyTrackFX(to: session.audioClipTargets(for: clip.id))
+        } label: {
+            Label("Aplicar los efectos prendidos de la pista", systemImage: "wand.and.stars")
+        }
         ItemEditMenuItems(session: session, itemID: clip.id)
         Divider()
         Button(role: .destructive) { session.ensureSelected(clip.id); session.deleteSelection() } label: {

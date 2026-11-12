@@ -24,6 +24,16 @@ public struct Timeline: Hashable, Sendable {
         return max(0, (seconds / cell).rounded() * cell)
     }
 
+    /// Celda de la grilla visible según el zoom, en tiempos (negras): semicorchea, corchea, negra o compás.
+    /// El imán ajusta a esta misma grilla, como en REAPER (más zoom = grilla más fina).
+    public func gridDivision(pixelsPerSecond pps: Double) -> Double {
+        let beatPx = secondsPerBeat * pps
+        if beatPx >= 120 { return 0.25 }
+        if beatPx >= 56 { return 0.5 }
+        if beatPx >= 14 { return 1 }
+        return Double(beatsPerBar)
+    }
+
     /// Compás (base 1) y tiempo (base 1) en una posición dada.
     public func barBeat(at seconds: TimeInterval) -> (bar: Int, beat: Int, tick: Int) {
         let totalBeats = max(0, beats(at: seconds) + 1e-9)

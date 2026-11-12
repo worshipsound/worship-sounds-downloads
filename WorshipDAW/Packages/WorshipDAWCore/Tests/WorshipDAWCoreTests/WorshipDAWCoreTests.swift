@@ -692,4 +692,23 @@ final class EditingLikeReaperTests: XCTestCase {
         let track = try JSONDecoder().decode(Track.self, from: Data(json.utf8))
         XCTAssertTrue(track.volumeEnvelope.points.isEmpty)
     }
+
+    func testGridFollowsZoom() {
+        let t = Timeline(bpm: 120, beatsPerBar: 4)          // negra = 0,5 s
+        XCTAssertEqual(t.gridDivision(pixelsPerSecond: 10), 4)    // 5 px por negra: compases
+        XCTAssertEqual(t.gridDivision(pixelsPerSecond: 48), 1)    // 24 px: negras
+        XCTAssertEqual(t.gridDivision(pixelsPerSecond: 120), 0.5) // 60 px: corcheas
+        XCTAssertEqual(t.gridDivision(pixelsPerSecond: 300), 0.25)
+        XCTAssertEqual(t.snap(1.3, division: 0.25), 1.25, accuracy: 1e-9)
+    }
+
+    func testTimeStretchClip() {
+        var clip = Clip(name: "v", fileName: "v.caf", start: 2, offset: 1, duration: 4, sourceDuration: 10)
+        clip.timeStretch(toDuration: 8)
+        XCTAssertEqual(clip.stretch, 2, accuracy: 1e-9)
+        XCTAssertEqual(clip.offset, 2, accuracy: 1e-9)
+        XCTAssertEqual(clip.sourceDuration, 20, accuracy: 1e-9)
+        XCTAssertEqual(clip.originalFileName, "v.caf")
+        XCTAssertEqual(clip.requiredFileName, "v@x2.00000.caf")
+    }
 }

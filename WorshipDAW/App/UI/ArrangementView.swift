@@ -1,6 +1,9 @@
 import SwiftUI
 import UniformTypeIdentifiers
 import WorshipDAWCore
+#if os(macOS)
+import AppKit
+#endif
 
 /// Vista principal de arreglo: cabeceras de pista + línea de tiempo con secciones, regla y clips.
 struct ArrangementView: View {
@@ -24,8 +27,18 @@ struct ArrangementView: View {
     /// Tampoco más bajo que la vista: con pocas pistas el contenido se centraba en vertical y los clips quedaban
     /// corridos hacia abajo respecto de sus cabeceras.
     private var contentHeight: CGFloat {
-        max(CGFloat(session.project.tracks.count) * trackHeight + 140, visibleRect.height)
+        max(layout.total + 140, visibleRect.height)
     }
+
+    /// Alto y posición de cada pista (cada una puede tener su alto, como en REAPER).
+    private var layout: TrackLayout {
+        TrackLayout(tracks: session.project.tracks, defaultHeight: trackHeight, preview: session.trackHeightPreview)
+    }
+
+    static let lanesSpace = "arrangement-lanes"
+    #if os(macOS)
+    @State private var wheel = ArrangementWheelMonitor()
+    #endif
 
     /// Rango visible en segundos, redondeado a bloques de 512 px: al desplazar, los clips y sus formas
     /// de onda solo se redibujan al cruzar de bloque (no en cada píxel de scroll).
@@ -89,11 +102,14 @@ struct ArrangementView: View {
             Spacer(minLength: 0)
             if !compact {
                 Button { session.snapEnabled.toggle() } label: {
-                    Image(systemName: "squareshape.split.3x3")
-                        .foregroundStyle(session.snapEnabled ? Theme.accent : Theme.textTertiary)
+                    MagnetIcon(isOn: session.snapEnabled)
+                        .frame(width: 22, height: 20)
+                        .insetDisplay(radius: 4)
                 }
                 .buttonStyle(.plain)
-                .help("Ajustar a la grilla")
+                .help(session.snapEnabled
+                      ? "Imán prendido: los ítems, el cursor y los cortes van a la grilla. Clic para moverte libre."
+                      : "Imán apagado: te mueves y cortas en cualquier punto. Clic para ajustar a la grilla.")
                 Button { session.followPlayhead.toggle() } label: {
                     Image(systemName: "arrow.right.to.line")
                         .foregroundStyle(session.followPlayhead ? Theme.accent : Theme.textTertiary)
@@ -115,10 +131,12 @@ struct ArrangementView: View {
 
     private var trackHeaders: some View {
         VStack(spacing: 0) {
-            ForEach(session.project.tracks) { track in
+            let layout = layout
+            ForEach(Array(session.project.tracks.enumerated()), id: \.element.id) { index, track in
                 TrackHeaderView(session: session, track: track, compact: compact,
-                                onShowInspector: { onShowTrackInspector(track.id) }, rowHeight: trackHeight)
-                    .frame(height: trackHeight)
+                                onShowInspector: { onShowTrackInspector(track.id) }, layout: layout,
+                                defaultHeight: trackHeight)
+                    .frame(height: layout.height(index))
             }
             Spacer(minLength: 0)
         }
@@ -132,9 +150,9 @@ struct ArrangementView: View {
             ZStack(alignment: .topLeading) {
                 Color.clear.frame(width: contentWidth, height: contentHeight)
 
+                let layout = layout
                 GridCanvas(timeline: session.project.timeline, pps: pps, offsetX: visibleRect.minX,
-                           trackCount: session.project.tracks.count, trackHeight: trackHeight,
-                           sections: session.project.sections)
+                           layout: layout, sections: session.project.sections)
                     .frame(width: max(1, visibleRect.width), height: contentHeight)
                     .offset(x: visibleRect.minX)
                     .allowsHitTesting(false)
@@ -150,11 +168,11 @@ struct ArrangementView: View {
                 let window = visibleWindow
                 VStack(spacing: 0) {
                     ForEach(Array(session.project.tracks.enumerated()), id: \.element.id) { index, track in
-                        TrackLaneView(session: session, track: track, trackIndex: index, trackHeight: trackHeight,
+                        TrackLaneView(session: session, track: track, trackIndex: index, trackHeight: layout.height(index),
                                       visibleStart: window.start, visibleEnd: window.end,
-                                      sampleRate: session.project.sampleRate, viewport: viewport)
+                                      sampleRate: session.project.sampleRate, viewport: viewport, layout: layout)
                             .equatable()
-                            .frame(width: contentWidth, height: trackHeight)
+                            .frame(width: contentWidth, height: layout.height(index))
                     }
                 }
 
@@ -176,12 +194,15 @@ struct ArrangementView: View {
                 }
 
                 PlayheadLine(session: session, height: contentHeight)
+
+                MarqueeOverlay(session: session)
             }
             .frame(width: contentWidth, height: contentHeight, alignment: .topLeading)
             .contentShape(Rectangle())
+            .coordinateSpace(.named(Self.lanesSpace))
             .dropDestination(for: URL.self) { urls, location in
                 let time = session.snap(Double(location.x) / pps)
-                let index = Int(location.y / trackHeight)
+                let index = layout.index(atY: location.y)
                 let trackID = session.project.tracks.indices.contains(index) ? session.project.tracks[index].id : nil
                 session.importFiles(urls: urls, to: trackID, at: time)
                 return true
@@ -207,7 +228,44 @@ struct ArrangementView: View {
             // Sigue al cursor sin que todo el arreglo dependa de su posición.
             PlayheadFollower(session: session) { playhead in followIfNeeded(playhead) }
         }
+        #if os(macOS)
+        .background { FrameReader { rect, window in wheel.area = rect; wheel.window = window } }
+        .onAppear { wheel.start { event, x in handleWheel(event, mouseX: x) } }
+        .onDisappear { wheel.stop() }
+        #endif
     }
+
+    #if os(macOS)
+    /// Rueda del mouse como en REAPER: rueda = zoom horizontal donde está el mouse; ⌥ + rueda = alto de las pistas;
+    /// ⌘ + rueda = subir y bajar; ⇧ + rueda = izquierda y derecha. En el trackpad: deslizar mueve, ⌘ + deslizar hace zoom.
+    private func handleWheel(_ event: NSEvent, mouseX: CGFloat) -> Bool {
+        let flags = event.modifierFlags.intersection([.command, .option, .shift, .control])
+        let dy = event.scrollingDeltaY
+        let isMouseWheel = !event.hasPreciseScrollingDeltas
+        guard dy != 0 else { return false }
+        if flags == .option {
+            let step = isMouseWheel ? (dy > 0 ? 1.12 : 1 / 1.12) : pow(1.01, Double(dy))
+            session.scaleTrackHeights(by: step, defaultHeight: Double(trackHeight))
+            return true
+        }
+        if (isMouseWheel && flags.isEmpty) || (!isMouseWheel && flags == .command) {
+            let factor = isMouseWheel ? (dy > 0 ? 1.25 : 1 / 1.25) : pow(1.012, Double(dy))
+            let time = Double(visibleRect.minX + mouseX) / pps
+            let newPPS = min(600, max(6, pps * factor))
+            guard newPPS != pps else { return true }
+            session.pixelsPerSecond = newPPS
+            // El punto bajo el mouse queda en su lugar (como en REAPER).
+            scrollPosition.scrollTo(point: CGPoint(x: max(0, CGFloat(time * newPPS) - mouseX), y: visibleRect.minY))
+            return true
+        }
+        if isMouseWheel && flags == .command {
+            let y = max(0, min(contentHeight - visibleRect.height, visibleRect.minY - dy * 12))
+            scrollPosition.scrollTo(point: CGPoint(x: visibleRect.minX, y: y))
+            return true
+        }
+        return false
+    }
+    #endif
 
     private func followIfNeeded(_ playhead: TimeInterval) {
         guard session.isPlaying, session.followPlayhead, visibleRect.width > 0 else { return }
@@ -270,15 +328,14 @@ struct GridCanvas: View {
     let timeline: Timeline
     let pps: Double
     let offsetX: CGFloat
-    let trackCount: Int
-    let trackHeight: CGFloat
+    let layout: TrackLayout
     let sections: [SongSection]
 
     var body: some View {
         Canvas { ctx, size in
-            // Bandas de carril alternadas
-            for i in 0..<trackCount {
-                let rect = CGRect(x: 0, y: CGFloat(i) * trackHeight, width: size.width, height: trackHeight)
+            // Bandas de carril alternadas (cada pista con su alto)
+            for i in 0..<layout.count {
+                let rect = CGRect(x: 0, y: layout.y(i), width: size.width, height: layout.height(i))
                 ctx.fill(Path(rect), with: .color(i.isMultiple(of: 2) ? Theme.lane : Theme.laneAlt))
                 ctx.fill(Path(CGRect(x: 0, y: rect.maxY - 1, width: size.width, height: 1)), with: .color(Theme.stroke))
             }
@@ -292,22 +349,183 @@ struct GridCanvas: View {
                 ctx.fill(Path(CGRect(x: x0, y: 0, width: 1, height: size.height)),
                          with: .color(section.kind.color.opacity(0.35)))
             }
-            // Líneas de compás y tiempo
-            let beatPx = timeline.secondsPerBeat * pps
-            let showBeats = beatPx >= 14
-            let firstBeat = Int(floor(Double(offsetX) / beatPx))
-            let lastBeat = Int(ceil(Double(offsetX + size.width) / beatPx))
-            guard lastBeat >= firstBeat else { return }
-            for beat in max(0, firstBeat)...max(0, lastBeat) {
-                let isBar = beat % timeline.beatsPerBar == 0
-                if !isBar && !showBeats { continue }
-                let x = CGFloat(Double(beat) * beatPx) - offsetX
+            // Líneas de la grilla: la misma a la que ajusta el imán (más fina con más zoom).
+            let division = timeline.gridDivision(pixelsPerSecond: pps)
+            let cellPx = timeline.secondsPerBeat * division * pps
+            guard cellPx > 0 else { return }
+            let first = Int(floor(Double(offsetX) / cellPx))
+            let last = Int(ceil(Double(offsetX + size.width) / cellPx))
+            guard last >= first else { return }
+            for cell in max(0, first)...max(0, last) {
+                let beats = Double(cell) * division
+                let isBar = abs(beats / Double(timeline.beatsPerBar) - (beats / Double(timeline.beatsPerBar)).rounded()) < 1e-6
+                let isBeat = abs(beats - beats.rounded()) < 1e-6
+                let x = CGFloat(Double(cell) * cellPx) - offsetX
                 ctx.fill(Path(CGRect(x: x, y: 0, width: 1, height: size.height)),
-                         with: .color(Color.white.opacity(isBar ? 0.075 : 0.03)))
+                         with: .color(Color.white.opacity(isBar ? 0.075 : (isBeat ? 0.035 : 0.018))))
             }
         }
     }
 }
+
+/// Alto y posición vertical de cada pista en el arreglo.
+struct TrackLayout: Equatable {
+    let heights: [CGFloat]
+    let offsets: [CGFloat]
+    let total: CGFloat
+
+    init(tracks: [Track], defaultHeight: CGFloat, preview: (id: UUID, height: Double)? = nil) {
+        var heights: [CGFloat] = []
+        var offsets: [CGFloat] = []
+        var y: CGFloat = 0
+        for track in tracks {
+            let h = CGFloat(preview?.id == track.id ? preview!.height : (track.height ?? Double(defaultHeight)))
+            offsets.append(y)
+            heights.append(h)
+            y += h
+        }
+        self.heights = heights
+        self.offsets = offsets
+        total = y
+    }
+
+    var count: Int { heights.count }
+    func height(_ i: Int) -> CGFloat { heights.indices.contains(i) ? heights[i] : (heights.last ?? 76) }
+    func y(_ i: Int) -> CGFloat { offsets.indices.contains(i) ? offsets[i] : total }
+
+    /// Pista que está a la altura `y` (la primera o la última si queda afuera).
+    func index(atY y: CGFloat) -> Int {
+        guard !heights.isEmpty else { return 0 }
+        for i in heights.indices where y < offsets[i] + heights[i] { return max(0, i) }
+        return heights.count - 1
+    }
+
+    /// Pista destino al arrastrar desde la pista `i` un desplazamiento vertical `dy`.
+    func target(from i: Int, dy: CGFloat) -> Int { index(atY: y(i) + height(i) / 2 + dy) }
+
+    /// Distancia vertical entre dos pistas (para dibujar un clip arrastrado sobre otra pista).
+    func distance(from i: Int, to j: Int) -> CGFloat { y(j) - y(i) }
+}
+
+/// Rectángulo de selección (arrastrar en una zona vacía de las pistas).
+struct MarqueeOverlay: View {
+    let session: Session
+
+    var body: some View {
+        if let rect = session.marquee {
+            Rectangle()
+                .fill(Theme.accent.opacity(0.12))
+                .overlay(Rectangle().strokeBorder(Theme.accent.opacity(0.8), lineWidth: 1))
+                .frame(width: rect.width, height: rect.height)
+                .offset(x: rect.minX, y: rect.minY)
+                .allowsHitTesting(false)
+        }
+    }
+}
+
+/// Ícono de imán (prendido = dorado).
+struct MagnetIcon: View {
+    let isOn: Bool
+
+    var body: some View {
+        Canvas { ctx, size in
+            let w = size.width, h = size.height
+            let side = min(w, h) * 0.8
+            let rect = CGRect(x: (w - side) / 2, y: (h - side) / 2, width: side, height: side)
+            let thick = side * 0.28
+            var u = Path()
+            // Herradura: dos patas arriba y la curva abajo.
+            u.move(to: CGPoint(x: rect.minX, y: rect.minY))
+            u.addLine(to: CGPoint(x: rect.minX, y: rect.midY))
+            u.addArc(center: CGPoint(x: rect.midX, y: rect.midY), radius: side / 2, startAngle: .degrees(180), endAngle: .degrees(0), clockwise: true)
+            u.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+            u.addLine(to: CGPoint(x: rect.maxX - thick, y: rect.minY))
+            u.addLine(to: CGPoint(x: rect.maxX - thick, y: rect.midY))
+            u.addArc(center: CGPoint(x: rect.midX, y: rect.midY), radius: side / 2 - thick, startAngle: .degrees(0), endAngle: .degrees(180), clockwise: false)
+            u.addLine(to: CGPoint(x: rect.minX + thick, y: rect.minY))
+            u.closeSubpath()
+            let body = isOn ? HW.gold : HW.dim
+            ctx.fill(u, with: .color(body))
+            // Puntas plateadas.
+            let tip = side * 0.22
+            ctx.fill(Path(CGRect(x: rect.minX, y: rect.minY, width: thick, height: tip)), with: .color(isOn ? Color.white : HW.faint))
+            ctx.fill(Path(CGRect(x: rect.maxX - thick, y: rect.minY, width: thick, height: tip)), with: .color(isOn ? Color.white : HW.faint))
+        }
+        .accessibilityLabel(isOn ? "Imán prendido" : "Imán apagado")
+    }
+}
+
+#if os(macOS)
+/// Rueda del mouse sobre las pistas (zoom como en REAPER). Solo actúa con el mouse encima del arreglo.
+@MainActor
+final class ArrangementWheelMonitor {
+    var area: CGRect = .zero
+    weak var window: NSWindow?
+    private var monitor: Any?
+
+    func start(_ handler: @escaping (NSEvent, CGFloat) -> Bool) {
+        guard monitor == nil else { return }
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+            nonisolated(unsafe) let e = event
+            let handled = MainActor.assumeIsolated { () -> Bool in
+                guard let self, let window = self.window, window.attachedSheet == nil else { return false }
+                let p: NSPoint
+                if e.window === window {
+                    p = e.locationInWindow
+                } else if e.window == nil, window.isKeyWindow, window.frame.contains(e.locationInWindow) {
+                    // Eventos sin ventana (generados por otra app o utilidad): la posición viene en la pantalla.
+                    p = window.convertPoint(fromScreen: e.locationInWindow)
+                } else {
+                    return false
+                }
+                guard self.area.contains(p) else { return false }
+                return handler(e, p.x - self.area.minX)
+            }
+            return handled ? nil : event
+        }
+    }
+
+    func stop() {
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+    }
+}
+
+/// Entrega el rectángulo de la vista en coordenadas de la ventana (y la ventana).
+struct FrameReader: NSViewRepresentable {
+    let onChange: (CGRect, NSWindow?) -> Void
+
+    func makeNSView(context: Context) -> FrameReportingView {
+        let view = FrameReportingView()
+        view.onChange = onChange
+        return view
+    }
+
+    func updateNSView(_ nsView: FrameReportingView, context: Context) {
+        nsView.onChange = onChange
+        nsView.report()
+    }
+
+    final class FrameReportingView: NSView {
+        var onChange: ((CGRect, NSWindow?) -> Void)?
+        override func viewDidMoveToWindow() { report() }
+        override func setFrameSize(_ newSize: NSSize) {
+            super.setFrameSize(newSize)
+            report()
+        }
+        override func setFrameOrigin(_ newOrigin: NSPoint) {
+            super.setFrameOrigin(newOrigin)
+            report()
+        }
+        func report() {
+            let rect = window == nil ? .zero : convert(bounds, to: nil)
+            let window = self.window
+            DispatchQueue.main.async { [weak self] in self?.onChange?(rect, window) }
+        }
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
+}
+#endif
 
 // MARK: - Encabezado de línea de tiempo: secciones + regla
 

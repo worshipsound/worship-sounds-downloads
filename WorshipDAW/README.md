@@ -34,6 +34,9 @@ y **una sola base de código para Mac y iPhone/iPad** (SwiftUI + AVAudioEngine).
 | S | Dividir en el cursor (los ítems seleccionados, o todos los que cruza) |
 | ⌘C / ⌘X / ⌘V | Copiar / cortar / pegar ítems en el cursor |
 | ⌘A | Seleccionar todos los ítems |
+| Arrastrar en vacío | Rectángulo de selección |
+| Rueda del mouse / ⌥ + rueda | Zoom donde está el mouse / alto de las pistas |
+| ⌥ + arrastrar el borde de un clip | Estirar o comprimir el audio |
 | ⌘D / ⌫ | Duplicar / eliminar ítem |
 | ⌘T | Insertar pista |
 | M / 1–9 | Insertar marcador / ir al marcador |

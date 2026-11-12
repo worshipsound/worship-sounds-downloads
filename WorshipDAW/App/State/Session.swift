@@ -62,7 +62,11 @@ final class Session {
     /// Se está creando audio procesado (reversa, canales).
     private(set) var isProcessingAudio = false
     var pixelsPerSecond: Double = 48
-    var snapEnabled = true
+    /// Imán (como en REAPER): con él los ítems, el cursor y los cortes van a la grilla; sin él, a cualquier punto.
+    /// Se recuerda entre sesiones.
+    var snapEnabled: Bool = UserDefaults.standard.object(forKey: "editor.snap") as? Bool ?? false {
+        didSet { UserDefaults.standard.set(snapEnabled, forKey: "editor.snap") }
+    }
     var followPlayhead = true
     var waveformRevision = 0
 
@@ -365,7 +369,7 @@ final class Session {
     func play() {
         // Mientras el audio se ajusta al tempo nuevo, sonaría desfasado: esperar a que termine.
         guard tempoAdjustProgress == nil else {
-            statusMessage = "Ajustando el audio al tempo nuevo…"
+            statusMessage = "Preparando el audio (tempo o estirado)…"
             clearStatusSoon()
             return
         }
@@ -990,6 +994,174 @@ final class Session {
         if !selectedClipIDs.contains(id) { selectedClipID = id }
     }
 
+    // MARK: - Selección con rectángulo (arrastrar en una zona vacía, como en REAPER)
+
+    /// Rectángulo de selección en curso, en coordenadas del arreglo.
+    var marquee: CGRect?
+    /// Selección que había al empezar el rectángulo (con ⇧ o ⌘ se suma a ella).
+    @ObservationIgnored private var marqueeBase: Set<UUID> = []
+
+    func beginMarquee(adding: Bool) {
+        marqueeBase = adding ? selectedClipIDs : []
+    }
+
+    /// Selecciona los ítems que toca el rectángulo: un rango de tiempo en un rango de pistas.
+    func updateMarquee(_ rect: CGRect, from: TimeInterval, to: TimeInterval, tracks: ClosedRange<Int>) {
+        marquee = rect
+        var ids = marqueeBase
+        for (i, track) in project.tracks.enumerated() where tracks.contains(i) {
+            for c in track.clips where c.end > from && c.start < to { ids.insert(c.id) }
+            for c in track.midiClips where c.end > from && c.start < to { ids.insert(c.id) }
+        }
+        if ids != selectedClipIDs {
+            selectedClipIDs = ids
+            primaryClipID = ids.first
+        }
+    }
+
+    func endMarquee() {
+        marquee = nil
+        marqueeBase = []
+    }
+
+    // MARK: - Alto de las pistas (arrastrar el borde de la cabecera, ⌥ + rueda del mouse)
+
+    static let minTrackHeight: Double = 40
+    static let maxTrackHeight: Double = 420
+
+    /// Alto mientras se arrastra el borde de una cabecera (se guarda al soltar).
+    var trackHeightPreview: (id: UUID, height: Double)?
+
+    /// Cambios de vista que no tocan el sonido: no hace falta resincronizar el motor de audio.
+    private func editView(_ change: (inout Project) -> Void) {
+        var copy = project
+        change(&copy)
+        guard copy != project else { return }
+        project = copy
+        scheduleSave()
+    }
+
+    func setTrackHeight(_ id: UUID, to height: Double) {
+        let h = min(Self.maxTrackHeight, max(Self.minTrackHeight, height))
+        editView { p in
+            if let i = p.trackIndex(id) { p.tracks[i].height = h }
+        }
+    }
+
+    /// Agranda o achica todas las pistas a la vez (⌥ + rueda del mouse).
+    func scaleTrackHeights(by factor: Double, defaultHeight: Double) {
+        editView { p in
+            for i in p.tracks.indices {
+                let h = (p.tracks[i].height ?? defaultHeight) * factor
+                p.tracks[i].height = min(Self.maxTrackHeight, max(Self.minTrackHeight, h))
+            }
+        }
+    }
+
+    // MARK: - Estirar audio en el tiempo (⌥ + arrastrar un borde del clip)
+
+    /// Estira o comprime el clip para que ocupe de `start` a `end`, sin cambiar la afinación.
+    func stretchClip(_ id: UUID, start: TimeInterval, end: TimeInterval) {
+        guard end - start > 0.02 else { return }
+        edit { p in
+            guard let loc = p.clipLocation(id) else { return }
+            var clip = p.tracks[loc.track].clips[loc.clip]
+            clip.timeStretch(toDuration: end - start)
+            clip.start = max(0, start)
+            p.tracks[loc.track].clips[loc.clip] = clip
+        }
+        updateStretchedAudio()
+    }
+
+    // MARK: - Aplicar los efectos de la pista al audio (como "Apply track FX to items" de REAPER)
+
+    /// Pasa el audio de los clips por los plugins prendidos de su pista y deja el resultado como audio nuevo.
+    /// Si se procesaron todos los clips de la pista, esos plugins quedan apagados (para no escucharlos dos veces).
+    func applyTrackFX(to ids: Set<UUID>) {
+        let audioDir = ProjectStore.audioDirectory(of: url)
+        let peaksDir = ProjectStore.peaksDirectory(of: url)
+        let sampleRate = project.sampleRate
+        var jobs: [(clip: Clip, trackID: UUID, plugins: [PluginRef])] = []
+        var noFX: [String] = []
+        for track in project.tracks {
+            let active = track.inserts.filter { !$0.isBypassed }.map { ref -> PluginRef in
+                // El estado actual del plugin (lo que se oye ahora), no el último guardado.
+                var live = ref
+                if let unit = audio.pluginUnit(trackID: track.id, pluginID: ref.id),
+                   let state = PluginCatalog.serializedState(of: unit) { live.state = state }
+                return live
+            }
+            for clip in track.clips where ids.contains(clip.id) {
+                if active.isEmpty { noFX.append(track.name) } else { jobs.append((clip, track.id, active)) }
+            }
+        }
+        guard !jobs.isEmpty else {
+            errorMessage = noFX.isEmpty ? "Selecciona clips de audio para aplicarles los efectos."
+                : "La pista \(Set(noFX).sorted().joined(separator: ", ")) no tiene efectos prendidos."
+            return
+        }
+        isProcessingAudio = true
+        statusMessage = "Aplicando los efectos de la pista…"
+        Task { [weak self] in
+            var results: [UUID: String] = [:]
+            var failed: String?
+            for job in jobs {
+                let source = audioDir.appendingPathComponent(job.clip.fileName)
+                let base = (job.clip.originalFileName as NSString).deletingPathExtension
+                let name = "\(base)-fx-\(UUID().uuidString.prefix(8)).caf"
+                let destination = audioDir.appendingPathComponent(name)
+                do {
+                    try await TrackFXRenderer.render(source: source, offset: job.clip.offset, duration: job.clip.duration,
+                                                     plugins: job.plugins, destination: destination, sampleRate: sampleRate)
+                    let peaksURL = peaksDir.appendingPathComponent(name + ".peaks")
+                    try? await Task.detached { try WaveformPeaks.compute(from: destination).write(to: peaksURL) }.value
+                    results[job.clip.id] = name
+                } catch {
+                    failed = error.localizedDescription
+                }
+            }
+            guard let self else { return }
+            self.isProcessingAudio = false
+            self.statusMessage = nil
+            var bypassed: [String] = []
+            self.edit { p in
+                for t in p.tracks.indices {
+                    for c in p.tracks[t].clips.indices {
+                        guard let name = results[p.tracks[t].clips[c].id] else { continue }
+                        var clip = p.tracks[t].clips[c]
+                        clip.fileName = name
+                        clip.sourceFileName = nil
+                        clip.offset = 0
+                        clip.sourceDuration = clip.duration
+                        clip.stretch = 1
+                        clip.channelMode = .normal
+                        clip.isReversed = false
+                        if !clip.name.hasSuffix(" (FX)") { clip.name += " (FX)" }
+                        p.tracks[t].clips[c] = clip
+                    }
+                    // Todos los clips de la pista quedaron con los efectos: apagar esos plugins.
+                    let applied = jobs.filter { $0.trackID == p.tracks[t].id }
+                    if let first = applied.first, !p.tracks[t].clips.isEmpty,
+                       p.tracks[t].clips.allSatisfy({ $0.name.hasSuffix(" (FX)") && results[$0.id] != nil }) {
+                        let ids = Set(first.plugins.map(\.id))
+                        for i in p.tracks[t].inserts.indices where ids.contains(p.tracks[t].inserts[i].id) {
+                            p.tracks[t].inserts[i].isBypassed = true
+                        }
+                        bypassed.append(p.tracks[t].name)
+                    }
+                }
+            }
+            if let failed {
+                self.errorMessage = "No se pudieron aplicar los efectos: \(failed)"
+            } else {
+                self.statusMessage = bypassed.isEmpty
+                    ? "Efectos aplicados al audio (siguen prendidos en la pista)"
+                    : "Efectos aplicados; quedaron apagados en \(bypassed.joined(separator: ", ")) para no sonar dos veces"
+                self.clearStatusSoon()
+            }
+        }
+    }
+
     // MARK: - Audio procesado: canales y reversa (clic derecho en un clip)
 
     /// Clips de audio sobre los que actúa el menú: la selección, o el clip del clic si no estaba seleccionado.
@@ -1413,8 +1585,11 @@ final class Session {
         pixelsPerSecond = min(600, max(6, pixelsPerSecond * factor))
     }
 
+    /// Ajusta a la grilla visible (más fina con más zoom) si el imán está prendido.
     func snap(_ time: TimeInterval) -> TimeInterval {
-        snapEnabled ? project.timeline.snap(time) : max(0, time)
+        guard snapEnabled else { return max(0, time) }
+        let timeline = project.timeline
+        return timeline.snap(time, division: timeline.gridDivision(pixelsPerSecond: pixelsPerSecond))
     }
 
     /// Duración visible de la línea de tiempo (contenido + margen).

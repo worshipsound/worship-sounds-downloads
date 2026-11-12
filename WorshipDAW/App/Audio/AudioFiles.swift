@@ -393,3 +393,90 @@ enum ClipRenderer {
         }
     }
 }
+
+/// Pasa un tramo de audio por una cadena de plugins (instancias nuevas con el estado actual de los de la pista)
+/// y lo guarda como archivo nuevo, del mismo largo. Render sin conexión: no se oye ni toca la placa de sonido.
+enum TrackFXRenderer {
+    @MainActor
+    static func render(source: URL, offset: TimeInterval, duration: TimeInterval, plugins: [PluginRef],
+                       destination: URL, sampleRate: Double) async throws {
+        // Los plugins se crean en el hilo principal (algunos lo exigen); el render va en segundo plano.
+        var units: [AVAudioUnit] = []
+        for ref in plugins {
+            var fresh = ref
+            fresh.isBypassed = false
+            units.append(try await PluginCatalog.instantiate(fresh))
+        }
+        let box = UnitsBox(units: units)
+        try await Task.detached(priority: .userInitiated) {
+            try renderChain(source: source, offset: offset, duration: duration, units: box.units,
+                            destination: destination, sampleRate: sampleRate)
+        }.value
+    }
+
+    private final class UnitsBox: @unchecked Sendable {
+        let units: [AVAudioUnit]
+        init(units: [AVAudioUnit]) { self.units = units }
+    }
+
+    private static func renderChain(source: URL, offset: TimeInterval, duration: TimeInterval, units: [AVAudioUnit],
+                                    destination: URL, sampleRate: Double) throws {
+        let file = try AVAudioFile(forReading: source)
+        let format = AudioFormats.project(sampleRate: file.processingFormat.sampleRate)
+        let engine = AVAudioEngine()
+        let player = AVAudioPlayerNode()
+        engine.attach(player)
+        for unit in units { engine.attach(unit) }
+        try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 4096)
+        var previous: AVAudioNode = player
+        for unit in units {
+            engine.connect(previous, to: unit, format: format)
+            previous = unit
+        }
+        engine.connect(previous, to: engine.mainMixerNode, format: format)
+        try engine.start()
+        defer { engine.stop() }
+
+        let rate = format.sampleRate
+        let startFrame = AVAudioFramePosition((offset * rate).rounded())
+        let total = min(AVAudioFramePosition((duration * rate).rounded()), file.length - startFrame)
+        guard total > 0 else { throw AudioFileError.conversionFailed("el clip está vacío") }
+        player.scheduleSegment(file, startingFrame: startFrame, frameCount: AVAudioFrameCount(total), at: nil)
+        player.play()
+
+        // Latencia de los plugins: se descarta el comienzo para que el audio no quede corrido.
+        let latency = units.reduce(0.0) { $0 + $1.auAudioUnit.latency }
+        let skip = AVAudioFramePosition((latency * rate).rounded())
+        try? FileManager.default.removeItem(at: destination)
+        let output = try AVAudioFile(forWriting: destination, settings: format.settings,
+                                     commonFormat: .pcmFormatFloat32, interleaved: false)
+        guard let buffer = AVAudioPCMBuffer(pcmFormat: engine.manualRenderingFormat, frameCapacity: 4096) else {
+            throw AudioFileError.conversionFailed("sin memoria")
+        }
+        var rendered: AVAudioFramePosition = 0
+        var written: AVAudioFramePosition = 0
+        while written < total {
+            let status = try engine.renderOffline(4096, to: buffer)
+            guard status == .success else {
+                if status == .error { throw AudioFileError.conversionFailed("error al aplicar los efectos") }
+                continue
+            }
+            let frames = AVAudioFramePosition(buffer.frameLength)
+            let from = max(0, skip - rendered)
+            rendered += frames
+            guard from < frames else { continue }
+            let count = min(frames - from, total - written)
+            if from == 0 && count == frames {
+                try output.write(from: buffer)
+            } else if let slice = AVAudioPCMBuffer(pcmFormat: buffer.format, frameCapacity: AVAudioFrameCount(count)),
+                      let src = buffer.floatChannelData, let dst = slice.floatChannelData {
+                slice.frameLength = AVAudioFrameCount(count)
+                for c in 0..<Int(buffer.format.channelCount) {
+                    dst[c].update(from: src[c] + Int(from), count: Int(count))
+                }
+                try output.write(from: slice)
+            }
+            written += count
+        }
+    }
+}

@@ -178,6 +178,8 @@ enum SelfTest {
                 return
             }
             if UserDefaults.standard.string(forKey: "WorshipSelfTestOnly") == "editing" {
+                mainWindow?.setFrame(NSRect(x: 60, y: 80, width: 1360, height: 860), display: true)
+                await wait(0.5)
                 await testEditing(session)
                 return
             }
@@ -670,6 +672,9 @@ enum SelfTest {
             session.updateEnvelope(autoID, undoable: false) { $0.isActive = false }
             check("Desactivar la automatización (sin borrar los puntos)",
                   session.project.tracks.first { $0.id == autoID }?.volumeEnvelope.points.count == 2)
+            session.toggleEnvelopeVisible(autoID)
+
+            await testFreeEditing(session, window: w, audioTrack: trackID, toneTrack: autoID)
 
             // Limpiar: volver a como estaba.
             session.edit(undoable: false) { p in
@@ -678,6 +683,120 @@ enum SelfTest {
             }
             session.removeTrack(autoID)
             session.removeTrack(trackID)
+        }
+
+        /// Arrastre del mouse dentro de la ventana (coordenadas de la ventana, origen abajo a la izquierda).
+        func drag(_ window: NSWindow, from a: NSPoint, to b: NSPoint, steps: Int = 8) async {
+            await ensureKey(window)
+            func post(_ type: NSEvent.EventType, _ p: NSPoint) {
+                if let e = NSEvent.mouseEvent(with: type, location: p, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                              windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) {
+                    NSApp.postEvent(e, atStart: false)
+                }
+            }
+            post(.leftMouseDown, a)
+            await wait(0.05)
+            for i in 1...steps {
+                let t = CGFloat(i) / CGFloat(steps)
+                post(.leftMouseDragged, NSPoint(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t))
+                await wait(0.03)
+            }
+            post(.leftMouseUp, b)
+            await wait(0.4)
+        }
+
+        /// Rueda del mouse (no trackpad) en un punto de la ventana.
+        func wheel(_ window: NSWindow, at p: NSPoint, lines: Int32, flags: CGEventFlags = []) async {
+            await ensureKey(window)
+            guard let cg = CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: lines, wheel2: 0, wheel3: 0) else { return }
+            let screen = window.convertPoint(toScreen: p)
+            let mainHeight = NSScreen.screens.first?.frame.height ?? 0
+            cg.location = CGPoint(x: screen.x, y: mainHeight - screen.y)
+            cg.flags = flags
+            cg.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: Int64(window.windowNumber))
+            cg.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent, value: Int64(window.windowNumber))
+            if let e = NSEvent(cgEvent: cg) { NSApp.postEvent(e, atStart: false) }
+            await wait(0.3)
+        }
+
+        /// Imán, selección con rectángulo, rueda del mouse, alto de pista, estirar con ⌥ y aplicar efectos.
+        func testFreeEditing(_ session: Session, window w: NSWindow, audioTrack: UUID, toneTrack: UUID) async {
+            // Imán: con él, a la grilla visible; sin él, cualquier punto.
+            session.pixelsPerSecond = 48
+            session.snapEnabled = true
+            let snapped = session.snap(1.3)
+            session.snapEnabled = false
+            let free = session.snap(1.3)
+            check("Imán prendido ajusta a la grilla; apagado deja moverse libre",
+                  abs(snapped - session.project.timeline.secondsPerBeat * (1.3 / session.project.timeline.secondsPerBeat).rounded()) < 1e-9
+                      && abs(free - 1.3) < 1e-12 && UserDefaults.standard.object(forKey: "editor.snap") as? Bool == false,
+                  String(format: "con imán %.3f, sin imán %.3f", snapped, free))
+
+            // Arrastrar en una zona vacía selecciona los ítems que toca (de varias pistas).
+            let content = w.contentLayoutRect
+            let lanesLeft = content.minX + 236 + 230
+            let pps = CGFloat(session.pixelsPerSecond)
+            session.selectedClipID = nil
+            let wanted = Set(session.project.tracks.filter { $0.id == audioTrack || $0.id == toneTrack }.flatMap { $0.clips.map(\.id) })
+            await drag(w, from: NSPoint(x: lanesLeft + 12 * pps, y: content.midY + 120),
+                       to: NSPoint(x: lanesLeft + 0.3 * pps, y: content.minY + 30))
+            check("Arrastrar en vacío selecciona los ítems del rectángulo",
+                  !wanted.isEmpty && wanted.isSubset(of: session.selectedClipIDs) && session.marquee == nil,
+                  "\(session.selectedClipIDs.count) seleccionados (esperados al menos \(wanted.count))")
+            await snapshot("seleccion-rectangulo")
+
+            // Rueda del mouse: zoom horizontal donde está el mouse.
+            let before = session.pixelsPerSecond
+            await wheel(w, at: NSPoint(x: lanesLeft + 200, y: content.midY), lines: 3)
+            let zoomedIn = session.pixelsPerSecond
+            await wheel(w, at: NSPoint(x: lanesLeft + 200, y: content.midY), lines: -3)
+            check("La rueda del mouse acerca y aleja (zoom)", zoomedIn > before * 1.1 && session.pixelsPerSecond < zoomedIn,
+                  String(format: "%.0f → %.0f → %.0f px/s", before, zoomedIn, session.pixelsPerSecond))
+            let heightBefore = session.project.tracks.first { $0.id == audioTrack }?.height ?? 76
+            await wheel(w, at: NSPoint(x: lanesLeft + 200, y: content.midY), lines: 3, flags: .maskAlternate)
+            let heightAfter = session.project.tracks.first { $0.id == audioTrack }?.height ?? 76
+            check("⌥ + rueda agranda las pistas", heightAfter > heightBefore, String(format: "%.0f → %.0f px", heightBefore, heightAfter))
+
+            // Alto de una pista (lo que hace arrastrar el borde de la cabecera).
+            session.setTrackHeight(audioTrack, to: 160)
+            await wait(0.4)
+            await snapshot("pista-alta")
+            check("Cambiar el alto de una pista", session.project.tracks.first { $0.id == audioTrack }?.height == 160)
+            session.edit(undoable: false) { p in for i in p.tracks.indices { p.tracks[i].height = nil } }
+
+            // ⌥ + borde: estirar el audio al doble de largo sin cambiar el tono.
+            guard let tone = session.project.tracks.first(where: { $0.id == toneTrack })?.clips.first else { return }
+            session.stretchClip(tone.id, start: tone.start, end: tone.start + tone.duration * 2)
+            _ = await waitUntil(60) { session.tempoAdjustProgress == nil }
+            let stretched = session.project.tracks.first { $0.id == toneTrack }?.clips.first
+            let stretchedLength = stretched.flatMap { c in
+                try? AVAudioFile(forReading: ProjectStore.audioDirectory(of: session.url).appendingPathComponent(c.fileName))
+            }.map { Double($0.length) / $0.processingFormat.sampleRate } ?? 0
+            check("⌥ + arrastrar el borde estira el audio", abs((stretched?.duration ?? 0) - tone.duration * 2) < 1e-6
+                      && stretched?.fileName == stretched?.requiredFileName && abs(stretchedLength - tone.duration * 2) < 0.05,
+                  String(format: "%.2f s → %.2f s (archivo %.2f s)", tone.duration, stretched?.duration ?? 0, stretchedLength))
+            session.undo()
+            _ = await waitUntil(30) { session.tempoAdjustProgress == nil }
+
+            // Aplicar los efectos prendidos: un pasa altos de Apple (corta en 6,9 kHz) casi apaga el tono de 440 Hz.
+            let highPass = PluginRef(name: "AUHighPass", manufacturerName: "Apple",
+                                     componentType: kAudioUnitType_Effect, componentSubType: kAudioUnitSubType_HighPassFilter,
+                                     componentManufacturer: kAudioUnitManufacturer_Apple)
+            session.edit { p in
+                if let i = p.trackIndex(toneTrack) { p.tracks[i].inserts = [highPass] }
+            }
+            await wait(1)
+            guard let toneClip = session.project.tracks.first(where: { $0.id == toneTrack })?.clips.first else { return }
+            let dry = levels(session, file: toneClip.fileName, from: toneClip.offset + 0.5, to: toneClip.offset + 1.5).first ?? 0
+            session.applyTrackFX(to: [toneClip.id])
+            _ = await waitUntil(30) { !session.isProcessingAudio }
+            let applied = session.project.tracks.first { $0.id == toneTrack }
+            let wet = applied?.clips.first.map { levels(session, file: $0.fileName, from: $0.offset + 0.5, to: $0.offset + 1.5) }?.first ?? 1
+            check("Aplicar los efectos de la pista al audio", applied?.clips.first?.fileName.contains("-fx-") == true && wet < dry * 0.2
+                      && abs((applied?.clips.first?.duration ?? 0) - toneClip.duration) < 1e-6,
+                  String(format: "nivel %.3f → %.4f", dry, wet))
+            check("Después de aplicarlos, el efecto queda apagado en la pista (no suena dos veces)",
+                  applied?.inserts.first?.isBypassed == true)
         }
 
         func testRouting(_ session: Session) async {

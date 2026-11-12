@@ -125,6 +125,14 @@ struct WorshipDAWApp: App {
                     }
                 }
                 .disabled(app.session?.selectedClipIDs.isEmpty != false)
+                Button("Aplicar los efectos prendidos de la pista") {
+                    if let s = app.session { s.applyTrackFX(to: s.selectedClipIDs.filter { s.project.clipLocation($0) != nil }) }
+                }
+                .disabled(app.session?.selectedClipIDs.isEmpty != false)
+                Divider()
+                Toggle("Imán (ajustar a la grilla)", isOn: Binding(get: { app.session?.snapEnabled ?? false },
+                                                                   set: { app.session?.snapEnabled = $0 }))
+                    .disabled(app.session == nil)
                 Divider()
                 Button("Duplicar") { app.session?.duplicateSelection() }
                     .keyboardShortcut("d", modifiers: .command)

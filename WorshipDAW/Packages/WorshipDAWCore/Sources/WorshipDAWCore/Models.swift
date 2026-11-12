@@ -196,6 +196,18 @@ public struct Clip: Identifiable, Codable, Hashable, Sendable {
         return "\(base)@\(parts.joined(separator: "-")).caf"
     }
 
+    /// Estira o comprime el clip en el tiempo sin cambiar la afinación (⌥ + arrastrar el borde, como en REAPER).
+    /// Se estira desde el archivo original; el audio estirado se crea aparte.
+    public mutating func timeStretch(toDuration newDuration: TimeInterval) {
+        let factor = newDuration / duration
+        guard factor.isFinite, factor > 0.05, factor < 20, abs(factor - 1) > 1e-6 else { return }
+        if sourceFileName == nil { sourceFileName = fileName }
+        offset *= factor
+        sourceDuration *= factor
+        duration = newDuration
+        stretch *= factor
+    }
+
     /// Da vuelta el clip: el mismo tramo del archivo, leído al revés.
     public mutating func toggleReverse() {
         isReversed.toggle()
@@ -367,6 +379,8 @@ public struct Track: Identifiable, Codable, Hashable, Sendable {
     public var sends: [TrackSend] = []
     /// Automatización de volumen (la envolvente de volumen de REAPER).
     public var volumeEnvelope = VolumeEnvelope()
+    /// Alto de la pista en el arreglo (nil = el normal). Se cambia arrastrando el borde de abajo de la cabecera.
+    public var height: Double?
 
     public init(id: UUID = UUID(), name: String, color: TrackColor = .violet, role: TrackRole = .audio,
                 volumeDB: Double = 0, pan: Double = 0, isMuted: Bool = false, isSolo: Bool = false,
@@ -422,6 +436,7 @@ extension Track {
         midiClips = try c.decodeIfPresent([MIDIClip].self, forKey: .midiClips) ?? []
         sends = try c.decodeIfPresent([TrackSend].self, forKey: .sends) ?? []
         volumeEnvelope = try c.decodeIfPresent(VolumeEnvelope.self, forKey: .volumeEnvelope) ?? VolumeEnvelope()
+        height = try c.decodeIfPresent(Double.self, forKey: .height)
     }
 }
 

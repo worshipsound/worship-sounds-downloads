@@ -41,7 +41,13 @@ Estado: ✅ hecho · 🟡 parcial · ⏳ pendiente
 ### Ítems (clips) y edición
 | REAPER | Worship DAW | Estado |
 |---|---|---|
-| Mover ítems (también entre pistas), recortar bordes, snap a la grilla. | Igual. | ✅ |
+| Mover ítems (también entre pistas), recortar bordes. | Igual. | ✅ |
+| Imán (snap) prendido o apagado; la grilla se afina con el zoom. | Botón del imán junto a "+ Pista" (y menú Ítem): prendido = todo va a la grilla visible (compás, negra, corchea o semicorchea según el zoom); apagado = te mueves y cortas en cualquier punto. Se recuerda. | ✅ |
+| Rueda del mouse = zoom horizontal donde está el mouse; con modificador, alto de pistas. | Rueda = zoom donde está el mouse; ⌥ + rueda = alto de todas las pistas; ⌘ + rueda = subir/bajar; ⇧ + rueda = izquierda/derecha. En el trackpad: deslizar mueve, ⌘ + deslizar o pellizcar hace zoom. | ✅ |
+| Arrastrar en una zona vacía = rectángulo de selección de ítems. | Igual (⇧ o ⌘ suma a la selección); después se aplica cualquier orden a todos: borrar, mover, copiar, invertir, mono, efectos… | ✅ |
+| Alto de cada pista (arrastrar el borde de abajo del panel de la pista). | Igual; doble clic en el borde vuelve al alto normal. | ✅ |
+| Alt + arrastrar el borde de un ítem = estirar el audio (cambia la velocidad). | ⌥ + arrastrar el borde: estira o comprime sin cambiar el tono. | ✅ |
+| Aplicar los FX de la pista a los ítems. | Clic derecho › "Aplicar los efectos prendidos de la pista" (o a toda la pista desde su cabecera): el audio queda procesado con los plugins prendidos; si se procesó toda la pista, esos plugins quedan apagados para no sonar dos veces. | ✅ |
 | Clic en un ítem lo selecciona y lleva el cursor ahí; Ctrl + clic suma a la selección. | Igual (⇧ o ⌘ + clic suma o quita). Arrastrar un ítem seleccionado mueve todos los seleccionados. | ✅ |
 | S = dividir en el cursor (ítems seleccionados o todos los que cruza), queda seleccionada la parte derecha. | Igual, también ítems MIDI (las notas que cruzan el corte se parten). "Dividir en la selección de tiempo" deja seleccionado el tramo del medio. | ✅ |
 | Ctrl+C / Ctrl+X / Ctrl+V: copiar, cortar y pegar ítems en el cursor de edición. | ⌘C / ⌘X / ⌘V (y ⌘A seleccionar todo): pega en la pista seleccionada, conservando la distancia entre ítems y pistas; el cursor pasa al final de lo pegado. | ✅ |
