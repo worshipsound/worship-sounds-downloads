@@ -128,16 +128,25 @@ final class AudioSettings {
     }
 
     /// Aplica la configuración al motor. Debe llamarse con el motor detenido.
-    func apply(to engine: AVAudioEngine) {
+    /// `inputEnabled`: el motor ya usa la entrada (grabar o escucharse). En Mac la entrada y la salida comparten
+    /// una sola unidad de audio: forzar una salida que no tiene entradas la deja sin dispositivo (error -10875 al
+    /// dar Play). Con la salida "Predeterminada" no se fuerza nada y macOS une entrada y salida por su cuenta.
+    func apply(to engine: AVAudioEngine, inputEnabled: Bool = false) {
         lastError = nil
         #if os(macOS)
-        let outID = outputDeviceID.flatMap(CoreAudioDevices.deviceID(forUID:)) ?? CoreAudioDevices.defaultDevice(input: false)
+        let chosenOut = outputDeviceID.flatMap(CoreAudioDevices.deviceID(forUID:))
+        let outID = chosenOut ?? CoreAudioDevices.defaultDevice(input: false)
         let inID = inputDeviceID.flatMap(CoreAudioDevices.deviceID(forUID:)) ?? CoreAudioDevices.defaultDevice(input: true)
         if let outID {
             if sampleRate > 0 { CoreAudioDevices.setNominalSampleRate(sampleRate, device: outID) }
             if bufferSize > 0 { CoreAudioDevices.setBufferSize(bufferSize, device: outID) }
-            if let unit = engine.outputNode.audioUnit, CoreAudioDevices.setCurrentDevice(outID, on: unit) != noErr {
-                lastError = "No se pudo usar la salida seleccionada."
+            if let chosenOut, let unit = engine.outputNode.audioUnit {
+                if inputEnabled && CoreAudioDevices.channelCount(device: chosenOut, input: true) == 0 {
+                    lastError = "La salida elegida no tiene entradas: para grabar o escucharte, elige en entrada y salida "
+                        + "la misma interfaz (o \"Predeterminada\")."
+                } else if CoreAudioDevices.setCurrentDevice(chosenOut, on: unit) != noErr {
+                    lastError = "No se pudo usar la salida seleccionada."
+                }
             }
             actualBufferSize = CoreAudioDevices.bufferSize(device: outID)
             actualSampleRate = CoreAudioDevices.nominalSampleRate(device: outID)

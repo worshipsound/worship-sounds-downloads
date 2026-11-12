@@ -208,13 +208,23 @@ final class AudioEngine {
         try session.setActive(true)
         #endif
         if !engine.isRunning {
-            settings.apply(to: engine)
+            settings.apply(to: engine, inputEnabled: inputPrepared)
             if inputPrepared { settings.applyInput(to: engine) }
             engine.prepare()
             try engine.start()
             reportLatency()
             attachHostSyncToAllPlugins()
         }
+    }
+
+    /// Mensaje claro cuando no arranca el audio (en vez de "error -10875").
+    static func describeStartError(_ error: Error) -> String {
+        let code = (error as NSError).code
+        if code == -10875 || code == -10851 {
+            return "No se pudo abrir el audio: la entrada y la salida elegidas no funcionan juntas. "
+                + "En Preferencias › Audio elige la misma interfaz para entrada y salida (o \"Predeterminada\")."
+        }
+        return "No se pudo iniciar el audio: \(error.localizedDescription)"
     }
 
     /// Latencia que reporta el dispositivo (para mostrarla y compensar la grabación).
@@ -237,7 +247,7 @@ final class AudioEngine {
         let position = currentPosition
         stop()
         engine.stop()
-        settings.apply(to: engine)
+        settings.apply(to: engine, inputEnabled: inputPrepared)
         if inputPrepared { settings.applyInput(to: engine) }
         connectMasterOutput()
         do {
@@ -806,7 +816,7 @@ final class AudioEngine {
         latestProject = project
         stopPlayers()
         do { try start() } catch {
-            onError?(error.localizedDescription)
+            onError?(Self.describeStartError(error))
             return
         }
         schedule(project: project, from: position)

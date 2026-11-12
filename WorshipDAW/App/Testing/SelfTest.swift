@@ -737,13 +737,17 @@ enum SelfTest {
             let lanesLeft = content.minX + 236 + 230
             let pps = CGFloat(session.pixelsPerSecond)
             session.selectedClipID = nil
+            // Pistas bajas para que todas entren en la pantalla (en la prueba completa hay muchas).
+            session.edit(undoable: false) { p in for i in p.tracks.indices { p.tracks[i].height = 40 } }
+            await wait(0.5)
             let wanted = Set(session.project.tracks.filter { $0.id == audioTrack || $0.id == toneTrack }.flatMap { $0.clips.map(\.id) })
-            await drag(w, from: NSPoint(x: lanesLeft + 12 * pps, y: content.midY + 120),
+            await drag(w, from: NSPoint(x: lanesLeft + 12 * pps, y: content.maxY - 160),
                        to: NSPoint(x: lanesLeft + 0.3 * pps, y: content.minY + 30))
             check("Arrastrar en vacío selecciona los ítems del rectángulo",
                   !wanted.isEmpty && wanted.isSubset(of: session.selectedClipIDs) && session.marquee == nil,
                   "\(session.selectedClipIDs.count) seleccionados (esperados al menos \(wanted.count))")
             await snapshot("seleccion-rectangulo")
+            session.edit(undoable: false) { p in for i in p.tracks.indices { p.tracks[i].height = nil } }
 
             // Rueda del mouse: zoom horizontal donde está el mouse.
             let before = session.pixelsPerSecond
