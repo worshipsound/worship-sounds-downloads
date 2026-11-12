@@ -83,17 +83,16 @@ struct ChannelStrip: View, Equatable {
         VStack(spacing: 8) {
             // Nombre
             VStack(spacing: 4) {
-                Capsule().fill(track.color.color).frame(height: 3)
-                    .shadow(color: track.color.color.opacity(0.8), radius: 4)
+                Rectangle().fill(track.color.color).frame(height: 2)
+                    .shadow(color: track.color.color.opacity(0.8), radius: 3)
                 HStack(spacing: 3) {
-                    if track.isBus {
-                        Image(systemName: "arrow.triangle.branch").font(.system(size: 8, weight: .bold))
-                            .foregroundStyle(track.color.color)
-                    }
-                    Text(track.name)
-                        .font(.system(size: 11, weight: .bold, design: .rounded))
+                    Image(systemName: track.symbol).font(.system(size: 8, weight: .bold))
+                        .foregroundStyle(track.isVocalOrGuitar ? HW.gold : HW.blue)
+                    Text(track.name.uppercased())
+                        .font(.system(size: 10, weight: .bold))
+                        .tracking(0.3)
                         .lineLimit(1)
-                        .foregroundStyle(Theme.textPrimary)
+                        .foregroundStyle(isSelected ? HW.goldHi : HW.text)
                 }
             }
             .frame(height: 22)
@@ -139,27 +138,25 @@ struct ChannelStrip: View, Equatable {
             }
             .frame(minHeight: 56, maxHeight: .infinity)
 
-            Text(formatDB(track.volumeDB))
-                .font(Theme.mono(10))
-                .foregroundStyle(Theme.textSecondary)
-                .frame(height: 12)
+            Readout(text: formatDB(track.volumeDB) + " dB", size: 9.5, minWidth: 64)
+                .frame(height: 16)
 
-            HStack(spacing: 3) {
-                PillToggle(label: "M", isOn: track.isMuted, tint: Theme.mute, size: 22) {
+            HStack(spacing: 4) {
+                StripKey(label: "MUTE", isOn: track.isMuted, tint: Theme.mute) {
                     session.updateTrack(track.id) { $0.isMuted.toggle() }
                 }
-                PillToggle(label: "S", isOn: track.isSolo, tint: Theme.solo, size: 22) {
+                StripKey(label: "SOLO", isOn: track.isSolo, tint: Theme.solo) {
                     session.updateTrack(track.id) { $0.isSolo.toggle() }
                 }
+            }
+            // Grabar, escucharse con los plugins y entrada de grabación (línea fija para que los faders no salten).
+            HStack(spacing: 4) {
                 PillToggle(label: "R", isOn: track.isArmed, tint: Theme.record, size: 22) {
                     session.updateTrack(track.id) { $0.isArmed.toggle() }
                 }
                 .contextMenu { TrackInputMenu(session: session, track: track) }
-            }
-            // Escucharse con los plugins + entrada de grabación (línea fija para que los faders no salten).
-            HStack(spacing: 4) {
                 if !track.isInstrument && !track.isBus {
-                    MonitorButton(session: session, track: track, size: 20)
+                    MonitorButton(session: session, track: track, size: 22)
                 }
                 Text(track.isArmed ? (track.isInstrument ? "MIDI" : track.input.shortName) : " ")
                     .font(.system(size: 9, weight: .bold, design: .rounded))
@@ -170,16 +167,13 @@ struct ChannelStrip: View, Equatable {
             .frame(height: 20)
         }
         .padding(.horizontal, 8)
-        .padding(.vertical, 10)
+        .padding(.vertical, 8)
         .frame(width: 92)
         .frame(maxHeight: .infinity)
-        .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(isSelected ? Theme.elevated : Theme.panel)
-        )
+        .metalPlate(radius: 4, base: isSelected ? Color(hex: 0x343A42) : HW.plate)
         .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(isSelected ? track.color.color.opacity(0.5) : Theme.stroke, lineWidth: 1)
+            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                .strokeBorder(isSelected ? HW.gold.opacity(0.7) : Color.clear, lineWidth: 1)
         )
         .contentShape(Rectangle())
         .onTapGesture { session.selectedTrackID = track.id }
@@ -199,8 +193,8 @@ struct ChannelStrip: View, Equatable {
             }
             .padding(.horizontal, 6)
             .frame(height: 22)
-            .background(RoundedRectangle(cornerRadius: 5).fill(track.color.color.opacity(0.3)))
-            .foregroundStyle(Theme.textPrimary)
+            .insetDisplay(radius: 3)
+            .foregroundStyle(HW.goldHi)
         }
         .buttonStyle(.plain)
         .help("Abrir el instrumento (clic derecho para cambiarlo)")
@@ -224,8 +218,8 @@ struct ChannelStrip: View, Equatable {
             }
             .padding(.horizontal, 6)
             .frame(height: 22)
-            .background(RoundedRectangle(cornerRadius: 5).fill(track.color.color.opacity(0.3)))
-            .foregroundStyle(Theme.textPrimary)
+            .insetDisplay(radius: 3)
+            .foregroundStyle(HW.blue)
             .contentShape(Rectangle())
         }
         .menuStyle(.button)
@@ -272,9 +266,7 @@ struct ChannelStrip: View, Equatable {
                 ForEach(track.inserts) { ref in
                     Button { session.openPlugin(ref, trackID: track.id) } label: {
                         HStack(spacing: 4) {
-                            Circle()
-                                .fill(ref.isBypassed ? Theme.textTertiary : Theme.accent2)
-                                .frame(width: 5, height: 5)
+                            HWLED(on: !ref.isBypassed, color: HW.green, size: 5)
                             Text(ref.name)
                                 .font(.system(size: 9.5, weight: .semibold))
                                 .lineLimit(1)
@@ -282,7 +274,7 @@ struct ChannelStrip: View, Equatable {
                         }
                         .padding(.horizontal, 6)
                         .frame(height: 20)
-                        .background(RoundedRectangle(cornerRadius: 5).fill(Color.white.opacity(0.06)))
+                        .insetDisplay(radius: 3, fill: Color(hex: 0x15181C))
                         .foregroundStyle(ref.isBypassed ? Theme.textTertiary : Theme.textPrimary)
                     }
                     .buttonStyle(.plain)
@@ -315,16 +307,14 @@ struct ChannelStrip: View, Equatable {
             Menu("Envíos (\(track.sends.count))") { SendTargetsMenu(session: session, track: track) }
         } label: {
             HStack(spacing: 4) {
-                Circle()
-                    .fill(track.inserts.contains { !$0.isBypassed } ? Theme.accent2 : Theme.textTertiary)
-                    .frame(width: 5, height: 5)
+                HWLED(on: track.inserts.contains { !$0.isBypassed }, color: HW.green, size: 5)
                 Text(track.inserts.isEmpty ? "FX +" : "FX \(track.inserts.count)")
                     .font(.system(size: 9.5, weight: .bold))
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 6)
             .frame(height: 22)
-            .background(RoundedRectangle(cornerRadius: 5).fill(Color.white.opacity(0.06)))
+            .insetDisplay(radius: 3, fill: Color(hex: 0x15181C))
             .foregroundStyle(Theme.textPrimary)
             .contentShape(Rectangle())
         }
@@ -398,50 +388,110 @@ struct MasterStrip: View {
     var density: MixerDensity = .full
 
     var body: some View {
-        VStack(spacing: 8) {
-            VStack(spacing: 4) {
-                Capsule().fill(Theme.accentGradient).frame(height: 3)
-                Text("Master")
-                    .font(.system(size: 11, weight: .heavy, design: .rounded))
-            }
-            .frame(height: 22)
-            masterInserts
-            TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !session.metersRunning)) { _ in
-                Fader(db: Binding(get: { session.project.masterVolumeDB },
-                                  set: { v in session.edit(undoable: false) { $0.masterVolumeDB = v } }),
-                      meterLevel: session.audio.meters.read(MeterBank.masterID), tint: Theme.accent,
-                      onBegin: { session.beginGesture() })
-            }
-            .frame(minHeight: 56, maxHeight: .infinity)
-            Text(formatDB(session.project.masterVolumeDB))
-                .font(Theme.mono(10))
-                .foregroundStyle(Theme.textSecondary)
-                .frame(height: 12)
-            if session.isRecording {
-                TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { _ in
-                    VStack(spacing: 2) {
-                        Text("Entrada").font(.system(size: 9, weight: .semibold)).foregroundStyle(Theme.textTertiary)
-                        MiniMeter(level: session.audio.meters.read(MeterBank.inputID))
+        HStack(alignment: .top, spacing: 8) {
+            VStack(spacing: 8) {
+                VStack(spacing: 4) {
+                    Rectangle().fill(Theme.accentGradient).frame(height: 2)
+                    Text("MASTER")
+                        .font(.system(size: 10.5, weight: .heavy))
+                        .tracking(0.6)
+                        .foregroundStyle(HW.goldHi)
+                }
+                .frame(height: 22)
+                TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !session.metersRunning)) { _ in
+                    Fader(db: Binding(get: { session.project.masterVolumeDB },
+                                      set: { v in session.edit(undoable: false) { $0.masterVolumeDB = v } }),
+                          meterLevel: session.audio.meters.read(MeterBank.masterID), tint: Theme.accent,
+                          onBegin: { session.beginGesture() })
+                }
+                .frame(minHeight: 56, maxHeight: .infinity)
+                Readout(text: formatDB(session.project.masterVolumeDB) + " dB", color: HW.goldHi, size: 9.5, minWidth: 64)
+                    .frame(height: 16)
+                if session.isRecording {
+                    TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { _ in
+                        VStack(spacing: 2) {
+                            Text("ENTRADA").font(.system(size: 8, weight: .bold)).foregroundStyle(Theme.textTertiary)
+                            MiniMeter(level: session.audio.meters.read(MeterBank.inputID))
+                        }
                     }
                 }
             }
+            .padding(8)
+            .frame(width: 92)
+            .frame(maxHeight: .infinity)
+            .metalPlate(radius: 4, base: Color(hex: 0x30353C))
+            .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous).strokeBorder(HW.gold.opacity(0.45), lineWidth: 1))
+            .contextMenu {
+                if let midi {
+                    Button("Aprender MIDI: volumen master") { midi.learning = .masterVolume }
+                }
+            }
+
+            // Rack del master: medidor de salida y los plugins del master como módulos.
+            VStack(spacing: 8) {
+                MasterLevelModule(session: session)
+                RackModule(title: "Master FX", led: session.project.masterInserts.contains { !$0.isBypassed }) {
+                    masterInserts
+                }
+                .frame(maxHeight: .infinity, alignment: .top)
+            }
+            .frame(width: 236)
         }
-        .padding(10)
-        .frame(width: 92)
-        .frame(maxHeight: .infinity)
-        .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(LinearGradient(colors: [Theme.elevated, Theme.panel], startPoint: .top, endPoint: .bottom))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(Theme.accent.opacity(0.35), lineWidth: 1)
-        )
-        .contextMenu {
-            if let midi {
-                Button("Aprender MIDI: volumen master") { midi.learning = .masterVolume }
+    }
+}
+
+/// Medidor de salida del master: barra de segmentos, pico retenido y nivel en dB (datos reales del medidor).
+struct MasterLevelModule: View {
+    let session: Session
+    @State private var hold = PeakHold()
+
+    var body: some View {
+        RackModule(title: "Salida master", led: session.isPlaying, screws: true) {
+            TimelineView(.animation(minimumInterval: 1.0 / 20.0, paused: !session.metersRunning)) { context in
+                let level = session.audio.meters.read(MeterBank.masterID)
+                let peak = hold.update(Decibels.fromLinear(level), at: context.date)
+                let db = Decibels.fromLinear(level)
+                VStack(alignment: .leading, spacing: 5) {
+                    SegmentBar(level: Fader.position(for: db), segmentWidth: 4)
+                        .frame(height: 9)
+                    HStack(spacing: 0) {
+                        ForEach(["-48", "-24", "-12", "-6", "0"], id: \.self) { mark in
+                            Text(mark).font(.system(size: 7, weight: .semibold, design: .monospaced)).foregroundStyle(HW.faint)
+                            if mark != "0" { Spacer(minLength: 0) }
+                        }
+                    }
+                    HStack(spacing: 6) {
+                        labelled("NIVEL", formatDB(db), color: HW.green)
+                        labelled("PICO", formatDB(peak), color: peak > -0.3 ? HW.red : HW.amber)
+                    }
+                }
+                .padding(.horizontal, 6)
+                .padding(.bottom, 4)
             }
         }
+        .help("Nivel de salida del master. El pico queda retenido 3 segundos; en rojo si llega a 0 dB.")
+    }
+
+    private func labelled(_ title: String, _ value: String, color: Color) -> some View {
+        HStack(spacing: 4) {
+            Text(title).font(.system(size: 8, weight: .bold)).foregroundStyle(HW.dim)
+            Readout(text: value + " dB", color: color, size: 9.5, minWidth: 62)
+        }
+    }
+}
+
+/// Retiene el pico de un medidor unos segundos.
+@MainActor
+final class PeakHold {
+    private var peak = Decibels.silence
+    private var since = Date.distantPast
+
+    func update(_ db: Double, at date: Date) -> Double {
+        if db >= peak || date.timeIntervalSince(since) > 3 {
+            peak = db
+            since = date
+        }
+        return peak
     }
 }
 
@@ -454,9 +504,7 @@ extension MasterStrip {
                 ForEach(inserts) { ref in
                     Button { session.openPlugin(ref, trackID: Session.masterID) } label: {
                         HStack(spacing: 4) {
-                            Circle()
-                                .fill(ref.isBypassed ? Theme.textTertiary : Theme.accent2)
-                                .frame(width: 5, height: 5)
+                            HWLED(on: !ref.isBypassed, color: HW.green, size: 5)
                             Text(ref.name)
                                 .font(.system(size: 9.5, weight: .semibold))
                                 .lineLimit(1)
@@ -464,7 +512,7 @@ extension MasterStrip {
                         }
                         .padding(.horizontal, 6)
                         .frame(height: 20)
-                        .background(RoundedRectangle(cornerRadius: 5).fill(Color.white.opacity(0.06)))
+                        .insetDisplay(radius: 3, fill: Color(hex: 0x15181C))
                         .foregroundStyle(ref.isBypassed ? Theme.textTertiary : Theme.textPrimary)
                     }
                     .buttonStyle(.plain)
@@ -487,7 +535,7 @@ extension MasterStrip {
             }
         }
         .scrollIndicators(.never)
-        .frame(height: density == .compact ? 46 : 89)
+        .frame(minHeight: 46, maxHeight: .infinity)
     }
 }
 
@@ -504,11 +552,9 @@ struct MonitorButton: View {
         Button { session.toggleMonitoring(track.id) } label: {
             Image(systemName: "headphones")
                 .font(.system(size: size * 0.5, weight: .bold))
-                .frame(width: size, height: size)
-                .foregroundStyle(isOn ? Color.black.opacity(0.85) : Theme.textSecondary)
-                .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(isOn ? Theme.accent2 : Color.white.opacity(0.06)))
-                .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(isOn ? Color.clear : Theme.stroke, lineWidth: 1))
-                .shadow(color: isOn ? Theme.accent2.opacity(0.55) : .clear, radius: 6)
+                .frame(width: size, height: size * 0.86)
+                .foregroundStyle(isOn ? Color.black.opacity(0.85) : HW.text.opacity(0.85))
+                .background(MetalKeyFace(isOn: isOn, tint: Theme.accent2))
         }
         .buttonStyle(.plain)
         .contentShape(Rectangle())
@@ -564,7 +610,7 @@ struct SendRow: View {
         }
         .padding(.horizontal, 4)
         .frame(height: 24)
-        .background(RoundedRectangle(cornerRadius: 5).fill(Color.white.opacity(0.05)))
+        .insetDisplay(radius: 3, fill: Color(hex: 0x15181C))
         .foregroundStyle(Theme.textPrimary)
         .opacity(send.isMuted ? 0.45 : 1)
         .contentShape(Rectangle())
@@ -817,3 +863,25 @@ struct PluginViewHost: UIViewControllerRepresentable {
     func updateUIViewController(_ uiViewController: UIViewController, context: Context) {}
 }
 #endif
+
+/// Tecla de texto del canal (MUTE / SOLO).
+struct StripKey: View {
+    let label: String
+    let isOn: Bool
+    let tint: Color
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(label)
+                .font(.system(size: 8.5, weight: .heavy))
+                .tracking(0.3)
+                .frame(maxWidth: .infinity)
+                .frame(height: 19)
+                .foregroundStyle(isOn ? Color.black.opacity(0.85) : HW.text.opacity(0.9))
+                .background(MetalKeyFace(isOn: isOn, tint: tint))
+        }
+        .buttonStyle(.plain)
+        .contentShape(Rectangle())
+    }
+}

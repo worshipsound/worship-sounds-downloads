@@ -177,6 +177,10 @@ enum SelfTest {
                 await testMonitoring(session)
                 return
             }
+            if UserDefaults.standard.string(forKey: "WorshipSelfTestOnly") == "showcase" {
+                await showcase(session)
+                return
+            }
             if let w = mainWindow {
                 w.setFrame(NSRect(x: 60, y: 80, width: 1360, height: 860), display: true)
             }
@@ -736,6 +740,66 @@ enum SelfTest {
                 }
                 check("MT-PowerDrumKit (VST3) suena después de «INICIO»", drumPeak > 0.001, String(format: "pico %.3f", drumPeak))
             }
+        }
+
+        /// Vitrina (-WorshipSelfTestOnly showcase): pistas con audio de ejemplo y el mezclador abierto, para la captura
+        /// de la ventana principal (antes / después de un cambio de diseño).
+        func showcase(_ session: Session) async {
+            if let w = mainWindow {
+                w.setFrame(NSRect(x: 40, y: 40, width: 1560, height: 980), display: true)
+            }
+            let placements: [(String, Double, Double)] = [   // (pista, inicio en compases, duración en compases)
+                ("Voz", 0, 9), ("Guitarra", 1, 8), ("Piano", 4, 5), ("Pad", 2, 8), ("Coros", 2.5, 7),
+            ]
+            let bar = session.project.timeline.secondsPerBar
+            for (i, (name, startBars, lengthBars)) in placements.enumerated() {
+                guard let track = session.project.tracks.first(where: { $0.name.localizedCaseInsensitiveContains(name) }) else { continue }
+                let url = out.appendingPathComponent("vitrina-\(i).wav")
+                writeDemoAudio(url, seconds: lengthBars * bar, seed: UInt64(i + 1))
+                session.importAudio(urls: [url], to: track.id, at: startBars * bar)
+                _ = await waitUntil(10) { session.project.tracks.first { $0.id == track.id }?.clips.isEmpty == false }
+            }
+            if let voice = session.project.tracks.first(where: { $0.name.localizedCaseInsensitiveContains("Voz") }) {
+                session.selectedTrackID = voice.id
+            }
+            session.seek(to: bar * 1.5)
+            session.edit(undoable: false) { $0.masterVolumeDB = 0 }   // sin reproducir: no suena nada
+            // Mezclador alto para la captura (se devuelve la altura que tenía el usuario).
+            let defaults = UserDefaults.standard
+            let previousMixerHeight = defaults.object(forKey: "editor.mixerHeight")
+            defaults.set(430.0, forKey: "editor.mixerHeight")
+            defer {
+                if let previousMixerHeight { defaults.set(previousMixerHeight, forKey: "editor.mixerHeight") }
+                else { defaults.removeObject(forKey: "editor.mixerHeight") }
+            }
+            NotificationCenter.default.post(name: .worshipToggleMixer, object: nil)
+            await wait(2.5)
+            await snapshot("ventana-principal")
+            check("Vitrina: clips de ejemplo cargados", session.project.tracks.filter { !$0.clips.isEmpty }.count >= 4)
+        }
+
+        /// Audio de ejemplo: ruido con frases y respiraciones (para que se vea una forma de onda real).
+        func writeDemoAudio(_ url: URL, seconds: Double, seed: UInt64) {
+            let rate = 44_100.0
+            guard let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 1),
+                  let file = try? AVAudioFile(forWriting: url, settings: format.settings),
+                  let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(seconds * rate)) else { return }
+            buffer.frameLength = buffer.frameCapacity
+            var state = seed &* 0x9E3779B97F4A7C15
+            func rnd() -> Float {
+                state = state &* 6364136223846793005 &+ 1442695040888963407
+                return Float((state >> 40) & 0xFFFF) / 32768 - 1
+            }
+            let data = buffer.floatChannelData![0]
+            var phrase: Float = 0.5
+            for i in 0..<Int(buffer.frameLength) {
+                let t = Double(i) / rate
+                if i % 11025 == 0 { phrase = 0.25 + abs(rnd()) * 0.75 }
+                let syllable = Float(0.55 + 0.45 * sin(t * 2 * .pi * (1.7 + Double(seed) * 0.3)))
+                let breath: Float = (t.truncatingRemainder(dividingBy: 4) > 3.6) ? 0.06 : 1
+                data[i] = rnd() * 0.5 * phrase * syllable * breath
+            }
+            try? file.write(from: buffer)
         }
 
         func notes_append(_ s: String) { notes.append(s.trimmingCharacters(in: .whitespacesAndNewlines)) }

@@ -1,34 +1,35 @@
 import SwiftUI
 import WorshipDAWCore
 
-/// Sistema visual: oscuro, cálido y con acentos luminosos (pensado para salas con poca luz).
+/// Sistema visual "hardware" de Worship Sounds: pizarra oscura de metal cepillado con acentos dorados,
+/// la misma paleta que los plugins (`ProSkin.h` → `HW`).
 enum Theme {
-    static let background = Color(red: 0.043, green: 0.043, blue: 0.067)    // #0B0B11
-    static let panel = Color(red: 0.075, green: 0.075, blue: 0.11)          // #13131C
-    static let elevated = Color(red: 0.11, green: 0.11, blue: 0.16)         // #1C1C29
-    static let lane = Color(red: 0.06, green: 0.06, blue: 0.09)
-    static let laneAlt = Color(red: 0.067, green: 0.067, blue: 0.1)
-    static let stroke = Color.white.opacity(0.07)
-    static let strokeStrong = Color.white.opacity(0.14)
-    static let textPrimary = Color.white.opacity(0.94)
-    static let textSecondary = Color.white.opacity(0.58)
-    static let textTertiary = Color.white.opacity(0.34)
+    static let background = HW.bg                                           // #141619
+    static let panel = Color(hex: 0x1C1F24)
+    static let elevated = Color(hex: 0x2A2F36)
+    static let lane = Color(hex: 0x16181C)
+    static let laneAlt = Color(hex: 0x1A1D21)
+    static let stroke = Color.black.opacity(0.75)
+    static let strokeStrong = Color.white.opacity(0.12)
+    static let textPrimary = HW.text
+    static let textSecondary = HW.dim
+    static let textTertiary = HW.faint
 
-    static let accent = Color(red: 0.60, green: 0.47, blue: 1.0)            // violeta
-    static let accent2 = Color(red: 0.33, green: 0.78, blue: 1.0)           // celeste
-    static let record = Color(red: 1.0, green: 0.27, blue: 0.36)
-    static let solo = Color(red: 1.0, green: 0.78, blue: 0.25)
-    static let mute = Color(red: 0.98, green: 0.45, blue: 0.29)
+    static let accent = HW.gold                                             // dorado
+    static let accent2 = HW.blue                                            // azul
+    static let record = HW.red
+    static let solo = HW.gold
+    static let mute = HW.amber
     static let playhead = Color.white
-    static let loop = Color(red: 0.33, green: 0.78, blue: 1.0)
+    static let loop = HW.blue
 
-    static let accentGradient = LinearGradient(colors: [accent, accent2], startPoint: .topLeading, endPoint: .bottomTrailing)
+    static let accentGradient = LinearGradient(colors: [HW.goldHi, HW.gold, HW.goldLo], startPoint: .top, endPoint: .bottom)
 
-    static let corner: CGFloat = 12
-    static let smallCorner: CGFloat = 7
+    static let corner: CGFloat = 5
+    static let smallCorner: CGFloat = 4
 
     static func display(_ size: CGFloat, weight: Font.Weight = .semibold) -> Font {
-        .system(size: size, weight: weight, design: .rounded)
+        .system(size: size, weight: weight, design: .default)
     }
 
     static func mono(_ size: CGFloat, weight: Font.Weight = .medium) -> Font {
@@ -77,15 +78,7 @@ extension SectionKind {
 struct PanelBackground: ViewModifier {
     var corner: CGFloat = Theme.corner
     func body(content: Content) -> some View {
-        content
-            .background(
-                RoundedRectangle(cornerRadius: corner, style: .continuous)
-                    .fill(Theme.panel)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: corner, style: .continuous)
-                    .strokeBorder(Theme.stroke, lineWidth: 1)
-            )
+        content.metalPlate(radius: corner)
     }
 }
 
@@ -95,7 +88,7 @@ extension View {
     }
 }
 
-/// Botón de pastilla (M / S / R, etc.).
+/// Tecla metálica cuadrada (M / S / R, etc.): encendida se ilumina con su color.
 struct PillToggle: View {
     let label: String
     let isOn: Bool
@@ -106,25 +99,36 @@ struct PillToggle: View {
     var body: some View {
         Button(action: action) {
             Text(label)
-                .font(.system(size: size * 0.46, weight: .heavy, design: .rounded))
-                .frame(width: size, height: size)
-                .foregroundStyle(isOn ? Color.black.opacity(0.85) : Theme.textSecondary)
-                .background(
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .fill(isOn ? tint : Color.white.opacity(0.06))
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .strokeBorder(isOn ? tint.opacity(0.0) : Theme.stroke, lineWidth: 1)
-                )
-                .shadow(color: isOn ? tint.opacity(0.55) : .clear, radius: 6)
+                .font(.system(size: size * 0.44, weight: .heavy))
+                .frame(width: size, height: size * 0.86)
+                .foregroundStyle(isOn ? Color.black.opacity(0.85) : HW.text.opacity(0.85))
+                .background(MetalKeyFace(isOn: isOn, tint: tint))
         }
         .buttonStyle(.plain)
         .contentShape(Rectangle())
     }
 }
 
-/// Botón de icono del transporte.
+/// Fondo de una tecla metálica (apagada: acero oscuro; encendida: color con brillo).
+struct MetalKeyFace: View {
+    var isOn: Bool
+    var tint: Color
+    var corner: CGFloat = 3
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: corner, style: .continuous)
+            .fill(isOn
+                  ? AnyShapeStyle(LinearGradient(colors: [tint.mix(.white, 0.3), tint.opacity(0.9)], startPoint: .top, endPoint: .bottom))
+                  : AnyShapeStyle(LinearGradient(colors: [Color(hex: 0x4A5058), Color(hex: 0x2A2E34)], startPoint: .top, endPoint: .bottom)))
+            .overlay(RoundedRectangle(cornerRadius: corner, style: .continuous).strokeBorder(HW.edge, lineWidth: 1))
+            .overlay(alignment: .top) {
+                Rectangle().fill(Color.white.opacity(isOn ? 0.4 : 0.16)).frame(height: 1).padding(.horizontal, 2).padding(.top, 1)
+            }
+            .shadow(color: isOn ? tint.opacity(0.6) : .black.opacity(0.5), radius: isOn ? 5 : 1, y: isOn ? 0 : 1)
+    }
+}
+
+/// Botón de icono de la barra (tecla metálica cuadrada).
 struct TransportButton: View {
     let systemName: String
     var isActive = false
@@ -135,13 +139,10 @@ struct TransportButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: systemName)
-                .font(.system(size: size * 0.42, weight: .semibold))
-                .foregroundStyle(isActive ? tint : Theme.textPrimary.opacity(0.85))
-                .frame(width: size, height: size)
-                .background(
-                    Circle().fill(isActive ? tint.opacity(0.18) : Color.white.opacity(0.05))
-                )
-                .overlay(Circle().strokeBorder(isActive ? tint.opacity(0.6) : Theme.stroke, lineWidth: 1))
+                .font(.system(size: size * 0.4, weight: .semibold))
+                .foregroundStyle(isActive ? Color.black.opacity(0.85) : HW.text.opacity(0.88))
+                .frame(width: size, height: size * 0.82)
+                .background(MetalKeyFace(isOn: isActive, tint: tint == Theme.textPrimary ? HW.gold : tint))
         }
         .buttonStyle(.plain)
     }
@@ -156,5 +157,35 @@ extension View {
         #else
         self
         #endif
+    }
+}
+
+// MARK: - Regiones e iconos de pista (estilo hardware)
+
+extension Track {
+    private var lowerName: String { name.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil) }
+
+    /// Voces y guitarras van en dorado; el resto en azul (como en el diseño de referencia).
+    var isVocalOrGuitar: Bool {
+        let n = lowerName
+        return ["voz", "vox", "vocal", "coro", "choir", "cant", "lead", "guit", "gtr", "acust", "electric"]
+            .contains { n.contains($0) }
+    }
+
+    var regionTint: Color { isVocalOrGuitar ? HW.regionGold : HW.regionBlue }
+
+    /// Icono de la pista según su nombre o tipo.
+    var symbol: String {
+        if isBus { return "arrow.triangle.branch" }
+        if role == .guide { return "person.wave.2.fill" }
+        let n = lowerName
+        if n.contains("coro") || n.contains("choir") { return "person.3.fill" }
+        if n.contains("voz") || n.contains("vox") || n.contains("vocal") || n.contains("cant") { return "music.mic" }
+        if n.contains("guit") || n.contains("gtr") { return "guitars.fill" }
+        if n.contains("bajo") || n.contains("bass") { return "waveform.path" }
+        if n.contains("bater") || n.contains("drum") || n.contains("kick") || n.contains("snare") || n.contains("perc") { return "circle.circle" }
+        if n.contains("pad") || n.contains("synth") || n.contains("sinte") { return "waveform" }
+        if isInstrument || n.contains("piano") || n.contains("key") || n.contains("teclad") { return "pianokeys" }
+        return "waveform"
     }
 }

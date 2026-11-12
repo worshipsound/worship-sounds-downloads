@@ -27,25 +27,15 @@ struct TrackHeaderView: View {
                 .shadow(color: track.color.color.opacity(0.7), radius: isSelected ? 6 : 0)
             VStack(alignment: .leading, spacing: compact ? 5 : 7) {
                 HStack(spacing: 6) {
-                    if track.isInstrument {
-                        Image(systemName: "pianokeys")
-                            .font(.system(size: 10))
-                            .foregroundStyle(track.color.color)
-                    }
-                    if track.role == .guide {
-                        Image(systemName: "person.wave.2.fill")
-                            .font(.system(size: 10))
-                            .foregroundStyle(track.color.color)
-                    }
-                    if track.isBus {
-                        Image(systemName: "arrow.triangle.branch")
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundStyle(track.color.color)
-                            .help("Pista de envío")
-                    }
+                    Image(systemName: track.symbol)
+                        .font(.system(size: compact ? 10 : 12, weight: .semibold))
+                        .foregroundStyle(track.isVocalOrGuitar ? HW.gold : HW.blue)
+                        .frame(width: compact ? 18 : 22, height: compact ? 18 : 22)
+                        .insetDisplay(radius: 4, fill: Color(hex: 0x111317))
+                        .help(track.isBus ? "Pista de envío" : track.role.displayName)
                     Text(track.name)
-                        .font(.system(size: compact ? 12 : 13, weight: .semibold, design: .rounded))
-                        .foregroundStyle(isSelected ? Theme.textPrimary : Theme.textPrimary.opacity(0.82))
+                        .font(.system(size: compact ? 12 : 13.5, weight: .semibold))
+                        .foregroundStyle(isSelected ? HW.goldHi : Theme.textPrimary.opacity(0.9))
                         .lineLimit(1)
                     Spacer(minLength: 0)
                     if track.isInstrument && !compact {
@@ -55,11 +45,11 @@ struct TrackHeaderView: View {
                             else { session.chooseInstrument(for: track.id) }
                         } label: {
                             Text(track.instrument?.name ?? "Instrumento…")
-                                .font(.system(size: 9, weight: .bold, design: .rounded))
+                                .font(.system(size: 9, weight: .bold))
                                 .lineLimit(1)
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 2)
-                                .background(Capsule().fill(track.color.color.opacity(0.25)))
+                                .insetDisplay(radius: 3)
                                 .foregroundStyle(Theme.textPrimary)
                                 .frame(maxWidth: 84, alignment: .trailing)
                         }
@@ -75,11 +65,11 @@ struct TrackHeaderView: View {
                             PluginMenuItems(session: session, track: track)
                         } label: {
                             Text(track.inserts.isEmpty ? "FX" : "FX \(track.inserts.count)")
-                                .font(.system(size: 9, weight: .bold, design: .rounded))
+                                .font(.system(size: 9, weight: .heavy))
                                 .padding(.horizontal, 5)
                                 .padding(.vertical, 2)
-                                .background(Capsule().fill(track.inserts.isEmpty ? Color.white.opacity(0.06) : Theme.accent.opacity(0.2)))
-                                .foregroundStyle(track.inserts.isEmpty ? Theme.textTertiary : Theme.accent)
+                                .background(MetalKeyFace(isOn: false, tint: HW.gold))
+                                .foregroundStyle(track.inserts.isEmpty ? HW.dim : HW.gold)
                                 .contentShape(Rectangle())
                         }
                         .menuStyle(.button)
@@ -116,7 +106,7 @@ struct TrackHeaderView: View {
                                 session.updateTrack(track.id, undoable: false) { $0.volumeDB = (Fader.db(for: pos) * 10).rounded() / 10 }
                             }), in: 0...1, onEditingChanged: { began in if began { session.beginGesture() } })
                             .controlSize(.mini)
-                            .tint(track.color.color)
+                            .tint(HW.gold)
                             .padding(.leading, 4)
                         Text(formatDB(track.volumeDB))
                             .font(Theme.mono(9))
@@ -132,8 +122,12 @@ struct TrackHeaderView: View {
             .padding(.trailing, 10)
         }
         .frame(maxHeight: .infinity)
-        .background(isSelected ? Theme.elevated : Color.clear)
-        .overlay(alignment: .bottom) { Rectangle().fill(Theme.stroke).frame(height: 1) }
+        .background(
+            LinearGradient(colors: isSelected ? [Color(hex: 0x353B43), Color(hex: 0x262A30)] : [Color(hex: 0x2A2F36), Color(hex: 0x1E2227)],
+                           startPoint: .top, endPoint: .bottom)
+        )
+        .overlay(alignment: .top) { Rectangle().fill(Color.white.opacity(0.07)).frame(height: 1) }
+        .overlay(alignment: .bottom) { Rectangle().fill(Color.black).frame(height: 1) }
         .contentShape(Rectangle())
         .onTapGesture(count: 2) {
             session.selectedTrackID = track.id
@@ -261,7 +255,7 @@ struct ClipView: View {
 
     private var isSelected: Bool { session.selectedClipID == clip.id }
     private var pps: Double { session.pixelsPerSecond }
-    private var tint: Color { track.color.color }
+    private var tint: Color { track.regionTint }
 
     private var previewStart: Double { clip.start + trimStartDelta + moveDelta }
     private var previewDuration: Double { max(0.01, clip.duration - trimStartDelta + trimEndDelta) }
@@ -284,15 +278,17 @@ struct ClipView: View {
         let visX1 = min(width, CGFloat(visibleEnd * pps) - clipX)
 
         ZStack(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
+            RoundedRectangle(cornerRadius: 3, style: .continuous)
                 .fill(
-                    LinearGradient(colors: [tint.opacity(isSelected ? 0.42 : 0.26), tint.opacity(isSelected ? 0.28 : 0.14)],
+                    LinearGradient(colors: [tint.mix(.white, isSelected ? 0.22 : 0.1), tint.mix(.black, 0.22)],
                                    startPoint: .top, endPoint: .bottom)
                 )
+            // franja del título
+            Rectangle().fill(Color.black.opacity(0.18)).frame(height: 16)
 
             if visX1 > visX0 {
                 WaveformView(session: session, fileName: clip.fileName, sourceOffset: previewOffset + Double(visX0) / pps,
-                             pps: pps, tint: tint, sampleRate: sampleRate)
+                             pps: pps, tint: tint.mix(.white, 0.72), sampleRate: sampleRate)
                     .frame(width: visX1 - visX0, height: height - 18)
                     .offset(x: visX0, y: 16)
                     .allowsHitTesting(false)
@@ -300,11 +296,11 @@ struct ClipView: View {
 
             ClipNameLabel(viewport: viewport, name: clip.name, clipX: clipX, clipWidth: width)
 
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .strokeBorder(isSelected ? Color.white.opacity(0.9) : tint.opacity(0.55), lineWidth: isSelected ? 1.5 : 1)
+            RoundedRectangle(cornerRadius: 3, style: .continuous)
+                .strokeBorder(isSelected ? Color.white.opacity(0.9) : Color.black.opacity(0.7), lineWidth: isSelected ? 1.5 : 1)
         }
         .frame(width: width, height: height)
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
         .overlay(alignment: .leading) { if isSelected { trimHandle(leading: true) } }
         .overlay(alignment: .trailing) { if isSelected { trimHandle(leading: false) } }
         .shadow(color: isDragging ? .black.opacity(0.5) : .clear, radius: 8, y: 4)
@@ -474,8 +470,9 @@ struct ClipNameLabel: View {
     var body: some View {
         let x0 = min(max(0, viewport.minX - clipX), max(0, clipWidth - 24))
         Text(name)
-            .font(.system(size: 10, weight: .semibold, design: .rounded))
-            .foregroundStyle(Color.white.opacity(0.9))
+            .font(.system(size: 10.5, weight: .semibold))
+            .foregroundStyle(Color.white.opacity(0.95))
+            .shadow(color: .black.opacity(0.5), radius: 1, y: 1)
             .lineLimit(1)
             .padding(.horizontal, 6)
             .padding(.top, 3)
@@ -681,11 +678,12 @@ struct MIDIClipView: View {
     var body: some View {
         let width = max(3, CGFloat((clip.duration + trimDelta - trimStartDelta) * pps))
         let height = trackHeight - 8
-        let tint = track.color.color
+        let tint = track.regionTint
         let noteShift = CGFloat(trimStartDelta * pps)
         ZStack(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(tint.opacity(isSelected ? 0.34 : 0.18))
+            RoundedRectangle(cornerRadius: 3, style: .continuous)
+                .fill(LinearGradient(colors: [tint.mix(.white, isSelected ? 0.22 : 0.1), tint.mix(.black, 0.22)],
+                                     startPoint: .top, endPoint: .bottom))
             // Mini piano roll
             Canvas { ctx, size in
                 let range = clip.pitchRange
@@ -698,7 +696,7 @@ struct MIDIClipView: View {
                     let w = max(2, min(CGFloat(n.duration * pps), size.width - x))
                     let y = 16 + CGFloat(range.upperBound - n.pitch) * rowH
                     ctx.fill(Path(roundedRect: CGRect(x: x, y: y, width: w, height: max(1.5, rowH - 0.5)), cornerRadius: 1),
-                             with: .color(tint.opacity(0.4 + 0.6 * Double(n.velocity) / 127)))
+                             with: .color(Color.white.opacity(0.45 + 0.5 * Double(n.velocity) / 127)))
                 }
             }
             .allowsHitTesting(false)
@@ -709,11 +707,11 @@ struct MIDIClipView: View {
             .foregroundStyle(Color.white.opacity(0.9))
             .padding(.horizontal, 6)
             .padding(.top, 3)
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .strokeBorder(isSelected ? Color.white.opacity(0.9) : tint.opacity(0.55), lineWidth: isSelected ? 1.5 : 1)
+            RoundedRectangle(cornerRadius: 3, style: .continuous)
+                .strokeBorder(isSelected ? Color.white.opacity(0.9) : Color.black.opacity(0.7), lineWidth: isSelected ? 1.5 : 1)
         }
         .frame(width: width, height: height)
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
         .contentShape(Rectangle())
         .overlay(alignment: .leading) { if isSelected { leadingTrimHandle } }
         .overlay(alignment: .trailing) { if isSelected { trimHandle } }

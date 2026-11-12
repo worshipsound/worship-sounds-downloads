@@ -41,9 +41,11 @@ struct ArrangementView: View {
                     .frame(width: headerWidth, height: Self.sectionBarHeight + Self.rulerHeight)
                     .background(Theme.panel)
                     .overlay(alignment: .trailing) { Rectangle().fill(Theme.stroke).frame(width: 1) }
+                // minWidth 0: la cabecera no debe imponer su ancho (si no, al achicar la vista por la barra lateral
+                // o el inspector quedaba más ancha y corría las pistas y el mezclador).
                 TimelineHeader(session: session, offsetX: visibleRect.minX, width: visibleRect.width)
                     .frame(height: Self.sectionBarHeight + Self.rulerHeight)
-                    .frame(maxWidth: .infinity)
+                    .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                     .clipped()
             }
             .overlay(alignment: .bottom) { Rectangle().fill(Theme.stroke).frame(height: 1) }
@@ -360,6 +362,8 @@ struct TimelineHeader: View {
                 }
             }
         }
+        // Una sección larga (con mucho zoom) no debe ensanchar la barra: se recorta al ancho visible.
+        .frame(minWidth: 0, maxWidth: .infinity, alignment: .topLeading)
         .clipped()
     }
 

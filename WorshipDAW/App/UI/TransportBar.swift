@@ -12,13 +12,13 @@ struct PositionDisplay: View {
         HStack(spacing: compact ? 8 : 14) {
             VStack(alignment: .leading, spacing: 0) {
                 Text("\(pos.bar).\(pos.beat)")
-                    .font(.system(size: compact ? 22 : 26, weight: .bold, design: .rounded))
+                    .font(.system(size: compact ? 20 : 23, weight: .semibold, design: .monospaced))
                     .monospacedDigit()
-                    .foregroundStyle(Theme.textPrimary)
-                    .contentTransition(.numericText())
+                    .foregroundStyle(HW.green)
+                    .shadow(color: HW.green.opacity(0.55), radius: 4)
                 Text(Timeline.timecode(session.playhead))
                     .font(Theme.mono(compact ? 10 : 11))
-                    .foregroundStyle(Theme.textSecondary)
+                    .foregroundStyle(HW.green.opacity(0.7))
             }
             .frame(minWidth: compact ? 72 : 96, alignment: .leading)
             if session.isRecording && session.playhead < session.editCursor - 0.01 {
@@ -29,20 +29,18 @@ struct PositionDisplay: View {
                     .background(Capsule().fill(Theme.record.opacity(0.22)))
                     .foregroundStyle(Theme.record)
             } else if let section = session.project.section(at: session.playhead) {
-                Text(compact ? section.kind.shortName : section.name)
-                    .font(Theme.display(compact ? 12 : 13, weight: .bold))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(Capsule().fill(section.kind.color.opacity(0.22)))
-                    .overlay(Capsule().strokeBorder(section.kind.color.opacity(0.6), lineWidth: 1))
-                    .foregroundStyle(section.kind.color)
+                Text((compact ? section.kind.shortName : section.name).uppercased())
+                    .font(.system(size: compact ? 11 : 12, weight: .bold, design: .monospaced))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(HW.green.opacity(0.35), lineWidth: 1))
+                    .foregroundStyle(HW.green)
                     .transition(.opacity)
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 6)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.black.opacity(0.35)))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.stroke))
+        .padding(.horizontal, 12)
+        .padding(.vertical, 4)
+        .insetDisplay(radius: 4, fill: Color(hex: 0x0A100D))
     }
 }
 
@@ -51,7 +49,7 @@ struct TransportControls: View {
     var size: CGFloat = 34
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 5) {
             TransportButton(systemName: "backward.end.fill", size: size) { session.returnToStart() }
                 .help("Volver al inicio (Inicio)")
             TransportButton(systemName: "chevron.backward.2", size: size) { session.goToPreviousMarker() }
@@ -60,11 +58,10 @@ struct TransportControls: View {
                 session.togglePlay()
             } label: {
                 Image(systemName: session.isPlaying ? "stop.fill" : "play.fill")
-                    .font(.system(size: size * 0.48, weight: .bold))
-                    .foregroundStyle(.white)
-                    .frame(width: size * 1.35, height: size * 1.35)
-                    .background(Circle().fill(Theme.accentGradient))
-                    .shadow(color: Theme.accent.opacity(0.6), radius: session.isPlaying ? 14 : 6)
+                    .font(.system(size: size * 0.42, weight: .bold))
+                    .foregroundStyle(Color.black.opacity(0.85))
+                    .frame(width: size * 1.3, height: size * 0.82)
+                    .background(MetalKeyFace(isOn: true, tint: session.isPlaying ? HW.green : HW.gold))
             }
             .buttonStyle(.plain)
             .help("Reproducir / Detener (Espacio)")
@@ -72,12 +69,11 @@ struct TransportControls: View {
                 session.toggleRecord()
             } label: {
                 Circle()
-                    .fill(Theme.record)
-                    .frame(width: size * 0.42, height: size * 0.42)
-                    .frame(width: size, height: size)
-                    .background(Circle().fill(Theme.record.opacity(session.isRecording ? 0.3 : 0.08)))
-                    .overlay(Circle().strokeBorder(Theme.record.opacity(session.isRecording ? 0.9 : 0.35), lineWidth: 1))
-                    .shadow(color: session.isRecording ? Theme.record.opacity(0.7) : .clear, radius: 10)
+                    .fill(session.isRecording ? Color.white : Theme.record)
+                    .frame(width: size * 0.34, height: size * 0.34)
+                    .shadow(color: Theme.record.opacity(0.8), radius: session.isRecording ? 0 : 4)
+                    .frame(width: size, height: size * 0.82)
+                    .background(MetalKeyFace(isOn: session.isRecording, tint: Theme.record))
             }
             .buttonStyle(.plain)
             .help("Grabar (⌘R)")
@@ -120,19 +116,18 @@ struct SongInfoChips: View {
     private func chip(_ value: String, unit: String?) -> some View {
         HStack(spacing: 3) {
             Text(value)
-                .font(Theme.display(13, weight: .bold))
+                .font(.system(size: 13, weight: .semibold, design: .monospaced))
                 .monospacedDigit()
             if let unit {
-                Text(unit)
-                    .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(Theme.textTertiary)
+                Text(unit.uppercased())
+                    .font(.system(size: 8, weight: .bold))
+                    .foregroundStyle(HW.faint)
             }
         }
-        .padding(.horizontal, 9)
-        .padding(.vertical, 5)
-        .background(Capsule().fill(Color.white.opacity(0.06)))
-        .overlay(Capsule().strokeBorder(Theme.stroke))
-        .foregroundStyle(Theme.textPrimary)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .insetDisplay(radius: 3)
+        .foregroundStyle(HW.goldHi)
     }
 }
 
@@ -212,8 +207,8 @@ struct MIDIStatusButton: View {
             Image(systemName: "pianokeys")
                 .font(.system(size: size * 0.42, weight: .semibold))
                 .foregroundStyle(lit ? Theme.accent2 : (names.isEmpty ? Theme.textTertiary : Theme.textPrimary.opacity(0.85)))
-                .frame(width: size, height: size)
-                .background(RoundedRectangle(cornerRadius: 8).fill(lit ? Theme.accent2.opacity(0.22) : Color.white.opacity(0.05)))
+                .frame(width: size, height: size * 0.82)
+                .background(MetalKeyFace(isOn: false, tint: HW.blue))
                 .overlay(alignment: .topTrailing) {
                     Circle()
                         .fill(names.isEmpty ? Theme.textTertiary : Theme.accent2)
@@ -241,60 +236,78 @@ struct TransportBar: View {
     let midi: MIDIManager
     @Binding var showMixer: Bool
     @Binding var showInspector: Bool
+    @Binding var showBrowser: Bool
     var onClose: () -> Void
     var onImport: () -> Void
 
     var body: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 12) {
             Button(action: onClose) {
                 Image(systemName: "square.grid.2x2")
-                    .font(.system(size: 14, weight: .semibold))
-                    .frame(width: 30, height: 30)
-                    .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.05)))
+                    .font(.system(size: 13, weight: .semibold))
+                    .frame(width: 30, height: 25)
+                    .background(MetalKeyFace(isOn: false, tint: HW.gold))
             }
             .buttonStyle(.plain)
             .help("Proyectos")
-            VStack(alignment: .leading, spacing: 2) {
+            BrandMark()
+            VStack(alignment: .leading, spacing: 1) {
                 Text(session.project.name)
-                    .font(Theme.display(15, weight: .bold))
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(HW.text)
                     .lineLimit(1)
                 Text(session.statusMessage ?? "\(session.project.tracks.count) pistas · \(session.project.sections.count) secciones")
-                    .font(.system(size: 11))
-                    .foregroundStyle(Theme.textSecondary)
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(HW.dim)
                     .lineLimit(1)
             }
-            .frame(minWidth: 90, maxWidth: 220, alignment: .leading)
+            .frame(minWidth: 50, maxWidth: 200, alignment: .leading)
+            .layoutPriority(-1)
             SongInfoChips(session: session)
-            Spacer(minLength: 8)
-            TransportControls(session: session)
+                .fixedSize()
+            Spacer(minLength: 6)
+            TransportControls(session: session, size: 30)
+                .padding(.horizontal, 7)
+                .padding(.vertical, 5)
+                .insetDisplay(radius: 5, fill: Color(hex: 0x111317))
+                .fixedSize()
             PositionDisplay(session: session)
-            Spacer(minLength: 8)
-            HStack(spacing: 6) {
-                TransportButton(systemName: "arrow.uturn.backward", size: 30) { session.undo() }
+                .fixedSize()
+            CPUDisplay(session: session)
+                .fixedSize()
+            Spacer(minLength: 6)
+            HStack(spacing: 4) {
+                TransportButton(systemName: "arrow.uturn.backward", size: 28) { session.undo() }
                     .disabled(!session.canUndo)
                     .help("Deshacer (⌘Z)")
-                TransportButton(systemName: "square.and.arrow.down", size: 30, action: onImport)
+                TransportButton(systemName: "square.and.arrow.down", size: 28, action: onImport)
                     .help("Importar audio o MIDI (⌘I)")
                 exportButton
-                TransportButton(systemName: "gearshape", size: 30) {
+                TransportButton(systemName: "gearshape", size: 28) {
                     NotificationCenter.default.post(name: .worshipShowPreferences, object: nil)
                 }
                 .help("Preferencias: audio y MIDI (⌘,)")
-                MIDIStatusButton(midi: midi)
-                TransportButton(systemName: "slider.vertical.3", isActive: showMixer, tint: Theme.accent, size: 30) {
+                MIDIStatusButton(midi: midi, size: 28)
+                TransportButton(systemName: "sidebar.left", isActive: showBrowser, tint: Theme.accent, size: 28) {
+                    withAnimation(.snappy) { showBrowser.toggle() }
+                }
+                .help("Canciones y navegador de plugins")
+                TransportButton(systemName: "slider.vertical.3", isActive: showMixer, tint: Theme.accent, size: 28) {
                     showMixer.toggle()
                 }
                 .help("Mezclador (⌘M)")
-                TransportButton(systemName: "sidebar.right", isActive: showInspector, tint: Theme.accent, size: 30) {
+                TransportButton(systemName: "sidebar.right", isActive: showInspector, tint: Theme.accent, size: 28) {
                     withAnimation(.snappy) { showInspector.toggle() }
                 }
                 .help("Inspector")
             }
+            .fixedSize()
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .background(Theme.panel)
-        .overlay(alignment: .bottom) { Rectangle().fill(Theme.stroke).frame(height: 1) }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(LinearGradient(colors: [Color(hex: 0x2A2F35), Color(hex: 0x15171A)], startPoint: .top, endPoint: .bottom))
+        .overlay(alignment: .top) { Rectangle().fill(Color.white.opacity(0.1)).frame(height: 1) }
+        .overlay(alignment: .bottom) { Rectangle().fill(Color.black).frame(height: 1) }
     }
 
     @ViewBuilder private var exportButton: some View {
@@ -316,7 +329,7 @@ struct TransportBar: View {
             .buttonStyle(.plain)
             .fixedSize()
         } else {
-            TransportButton(systemName: "square.and.arrow.up", size: 30) { session.exportMix() }
+            TransportButton(systemName: "square.and.arrow.up", size: 28) { session.exportMix() }
                 .help("Renderizar mezcla WAV (⌥⌘R)")
         }
     }
@@ -380,5 +393,79 @@ struct CompactTransportBar: View {
         .padding(.bottom, 10)
         .background(Theme.panel)
         .overlay(alignment: .bottom) { Rectangle().fill(Theme.stroke).frame(height: 1) }
+    }
+}
+
+/// Marca de la barra: símbolo de encendido + "WORSHIP SOUNDS" (como la barra superior de los plugins).
+struct BrandMark: View {
+    var body: some View {
+        HStack(spacing: 7) {
+            ZStack {
+                Circle()
+                    .trim(from: 0.1, to: 0.9)
+                    .rotation(.degrees(-90))
+                    .stroke(HW.blue, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                    .frame(width: 15, height: 15)
+                Capsule().fill(HW.blue).frame(width: 2, height: 8).offset(y: -5)
+            }
+            .shadow(color: HW.blue.opacity(0.7), radius: 4)
+            VStack(alignment: .leading, spacing: -2) {
+                Text("WORSHIP").font(.system(size: 11.5, weight: .regular)).tracking(1.4).foregroundStyle(HW.text)
+                Text("SOUNDS").font(.system(size: 11.5, weight: .regular)).tracking(1.4).foregroundStyle(HW.gold)
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Worship Sounds")
+    }
+}
+
+/// Carga del procesador de la app (como el indicador "CPU" de las DAW).
+struct CPUDisplay: View {
+    let session: Session
+    @State private var meter = CPUMeter()
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            let load = meter.sample(at: context.date)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 4) {
+                    Text("CPU").font(.system(size: 8, weight: .bold)).foregroundStyle(HW.faint)
+                    Text("\(Int(load.rounded()))%")
+                        .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(load > 80 ? HW.red : (load > 55 ? HW.amber : HW.green))
+                }
+                SegmentBar(level: min(1, load / 100), segmentWidth: 3)
+                    .frame(width: 46, height: 6)
+            }
+            .padding(.horizontal, 7)
+            .padding(.vertical, 5)
+            .insetDisplay(radius: 4, fill: Color(hex: 0x0A100D))
+        }
+        .help("Uso del procesador de Worship DAW (todos los núcleos)")
+    }
+}
+
+/// Mide el tiempo de CPU del proceso entre muestras (getrusage), en % de todos los núcleos.
+@MainActor
+final class CPUMeter {
+    private var lastCPU: Double = 0
+    private var lastWall: Date?
+    private var value: Double = 0
+
+    func sample(at date: Date) -> Double {
+        var usage = rusage()
+        getrusage(RUSAGE_SELF, &usage)
+        let cpu = Double(usage.ru_utime.tv_sec) + Double(usage.ru_utime.tv_usec) / 1e6
+            + Double(usage.ru_stime.tv_sec) + Double(usage.ru_stime.tv_usec) / 1e6
+        if let lastWall {
+            let wall = date.timeIntervalSince(lastWall)
+            if wall > 0.2 {
+                let cores = Double(max(1, ProcessInfo.processInfo.activeProcessorCount))
+                value = min(100, max(0, (cpu - lastCPU) / wall / cores * 100))
+            }
+        }
+        lastCPU = cpu
+        lastWall = date
+        return value
     }
 }

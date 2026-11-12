@@ -14,12 +14,9 @@ struct InspectorView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Picker("", selection: $tab) {
-                ForEach(Tab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .padding(12)
+            HWTabStrip(titles: Tab.allCases.map(\.rawValue),
+                       selection: Binding(get: { Tab.allCases.firstIndex(of: tab) ?? 0 },
+                                          set: { tab = Tab.allCases[$0] }))
             ScrollView {
                 Group {
                     switch tab {
@@ -28,11 +25,11 @@ struct InspectorView: View {
                     case .structure: StructureEditor(session: session)
                     }
                 }
-                .padding(14)
+                .padding(10)
             }
         }
-        .background(Theme.panel)
-        .overlay(alignment: .leading) { Rectangle().fill(Theme.stroke).frame(width: 1) }
+        .background(HW.bg)
+        .overlay(alignment: .leading) { Rectangle().fill(Color.black).frame(width: 1) }
     }
 }
 
@@ -48,7 +45,7 @@ struct TrackInspector: View {
                     .textFieldStyle(.roundedBorder)
                     .font(Theme.display(14, weight: .semibold))
 
-                VStack(alignment: .leading, spacing: 8) {
+                ModuleBox {
                     label("Color")
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 5), spacing: 8) {
                         ForEach(TrackColor.allCases, id: \.self) { color in
@@ -62,7 +59,7 @@ struct TrackInspector: View {
                     }
                 }
 
-                VStack(alignment: .leading, spacing: 8) {
+                ModuleBox {
                     label("Tipo")
                     Picker("Tipo", selection: Binding(get: { track.role }, set: { r in
                         session.updateTrack(id) { t in
@@ -78,7 +75,7 @@ struct TrackInspector: View {
                 }
 
                 if track.isBus {
-                    VStack(alignment: .leading, spacing: 8) {
+                    ModuleBox {
                         label("Pistas adheridas (recibe de)")
                         Text("Tilda las pistas que pasan por los efectos de esta pista de envío.")
                             .font(.system(size: 10))
@@ -111,7 +108,7 @@ struct TrackInspector: View {
                     }
                 }
 
-                VStack(alignment: .leading, spacing: 8) {
+                ModuleBox {
                     label("Envíos · \(track.sends.count)")
                     ForEach(track.sends) { send in
                         VStack(alignment: .leading, spacing: 4) {
@@ -138,7 +135,7 @@ struct TrackInspector: View {
                         }
                         .font(.system(size: 12))
                         .padding(8)
-                        .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.04)))
+                        .insetDisplay(radius: 4, fill: Color(hex: 0x15181C))
                         .opacity(send.isMuted ? 0.5 : 1)
                     }
                     Menu {
@@ -151,7 +148,7 @@ struct TrackInspector: View {
                 }
 
                 if track.isInstrument {
-                    VStack(alignment: .leading, spacing: 8) {
+                    ModuleBox {
                         label("Instrumento")
                         HStack(spacing: 8) {
                             Button {
@@ -173,14 +170,12 @@ struct TrackInspector: View {
                     }
                 }
 
-                VStack(alignment: .leading, spacing: 8) {
+                ModuleBox {
                     label("Plugins · \(track.inserts.count)")
                     ForEach(track.inserts) { ref in
                         HStack(spacing: 8) {
                             Button { session.toggleBypass(ref.id, trackID: id) } label: {
-                                Circle()
-                                    .fill(ref.isBypassed ? Theme.textTertiary : Theme.accent2)
-                                    .frame(width: 8, height: 8)
+                                HWLED(on: !ref.isBypassed, color: HW.green, size: 8)
                                     .frame(width: 18, height: 18)
                                     .contentShape(Rectangle())
                             }
@@ -203,7 +198,7 @@ struct TrackInspector: View {
                         .font(.system(size: 12))
                         .padding(.horizontal, 8)
                         .padding(.vertical, 6)
-                        .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.04)))
+                        .insetDisplay(radius: 4, fill: Color(hex: 0x15181C))
                     }
                     Button { session.chooseInsert(for: id) } label: {
                         Label("Agregar plugin", systemImage: "plus")
@@ -212,7 +207,7 @@ struct TrackInspector: View {
                     .font(.system(size: 12))
                 }
 
-                VStack(alignment: .leading, spacing: 8) {
+                ModuleBox {
                     label("Grabación")
                     HStack {
                         Toggle("Armada", isOn: Binding(get: { track.isArmed }, set: { on in session.updateTrack(id) { $0.isArmed = on } }))
@@ -228,7 +223,7 @@ struct TrackInspector: View {
                     .font(.system(size: 12))
                 }
 
-                VStack(alignment: .leading, spacing: 8) {
+                ModuleBox {
                     HStack {
                         label("EQ de canal")
                         Spacer()
@@ -245,19 +240,19 @@ struct TrackInspector: View {
                     .frame(maxWidth: .infinity)
                 }
 
-                VStack(alignment: .leading, spacing: 8) {
+                ModuleBox {
                     label("Volumen · \(formatDB(track.volumeDB)) dB   Paneo · \(formatPan(track.pan))")
                     Slider(value: Binding(get: { Fader.position(for: track.volumeDB) },
                                           set: { p in session.updateTrack(id, undoable: false) { $0.volumeDB = (Fader.db(for: p) * 10).rounded() / 10 } }),
                            in: 0...1, onEditingChanged: { if $0 { session.beginGesture() } })
-                        .tint(track.color.color)
+                        .tint(HW.gold)
                     Slider(value: Binding(get: { track.pan },
                                           set: { p in session.updateTrack(id, undoable: false) { $0.pan = (p * 100).rounded() / 100 } }),
                            in: -1...1, onEditingChanged: { if $0 { session.beginGesture() } })
                         .tint(Theme.textSecondary)
                 }
 
-                VStack(alignment: .leading, spacing: 8) {
+                ModuleBox {
                     label("Clips · \(track.clips.count)")
                     ForEach(track.clips) { clip in
                         HStack {
@@ -269,7 +264,7 @@ struct TrackInspector: View {
                         }
                         .font(.system(size: 12))
                         .padding(8)
-                        .background(RoundedRectangle(cornerRadius: 8).fill(session.selectedClipID == clip.id ? track.color.color.opacity(0.25) : Color.white.opacity(0.04)))
+                        .insetDisplay(radius: 4, fill: session.selectedClipID == clip.id ? track.regionTint.opacity(0.5) : Color(hex: 0x15181C))
                         .onTapGesture {
                             session.selectedClipID = clip.id
                             session.seek(to: clip.start)
@@ -306,7 +301,7 @@ struct TrackInspector: View {
         Text(text.uppercased())
             .font(.system(size: 10, weight: .bold))
             .tracking(0.6)
-            .foregroundStyle(Theme.textTertiary)
+            .foregroundStyle(HW.gold.opacity(0.85))
     }
 
     private func eqKnob(_ track: Track, _ title: String, _ kp: WritableKeyPath<ChannelEQ, Double>) -> some View {
@@ -459,5 +454,17 @@ struct LivePadsView: View {
             Button { session.loopSection(section.id) } label: { Label("Repetir esta sección", systemImage: "repeat") }
         }
         .sensoryFeedback(.impact(weight: .light), trigger: isCurrent)
+    }
+}
+
+/// Grupo del inspector como módulo de rack (placa de metal cepillado).
+struct ModuleBox<Content: View>: View {
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) { content() }
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .metalPlate(radius: 4)
     }
 }

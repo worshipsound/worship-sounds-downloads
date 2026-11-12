@@ -19,6 +19,8 @@ struct EditorView: View {
     @State private var showPreferences = false
     /// Altura del mezclador elegida por el usuario (0 = automática: algo menos de la mitad).
     @AppStorage("editor.mixerHeight") private var storedMixerHeight: Double = 0
+    /// Barra lateral izquierda (canciones, plantillas, medios y navegador de plugins).
+    @AppStorage("editor.showBrowser") private var showBrowser = true
     @State private var mixerDragStart: CGFloat?
     #if os(macOS)
     @State private var keyboard = EditorKeyboardMonitor()
@@ -118,8 +120,14 @@ struct EditorView: View {
     private var regularLayout: some View {
         VStack(spacing: 0) {
             TransportBar(session: session, midi: app.midi, showMixer: $showMixer, showInspector: $showInspector,
+                         showBrowser: $showBrowser,
                          onClose: { app.closeSession() }, onImport: { showImporter = true })
             HStack(spacing: 0) {
+                if showBrowser {
+                    BrowserSidebar(app: app, session: session)
+                        .frame(width: 236)
+                        .transition(.move(edge: .leading).combined(with: .opacity))
+                }
                 GeometryReader { geo in
                     let mixerHeight = showMixer ? resolvedMixerHeight(available: geo.size.height) : 0
                     VStack(spacing: 0) {
@@ -136,6 +144,7 @@ struct EditorView: View {
                                 .clipped()
                         }
                     }
+                    .frame(width: geo.size.width, alignment: .leading)
                 }
                 if showInspector {
                     InspectorView(session: session)

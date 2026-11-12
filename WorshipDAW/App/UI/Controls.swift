@@ -20,25 +20,8 @@ struct Knob: View {
 
     var body: some View {
         VStack(spacing: 3) {
-            ZStack {
-                Circle()
-                    .trim(from: 0.125, to: 0.875)
-                    .stroke(Color.white.opacity(0.08), style: StrokeStyle(lineWidth: 3, lineCap: .round))
-                    .rotationEffect(.degrees(90))
-                Circle()
-                    .trim(from: 0.125, to: 0.125 + 0.75 * normalized)
-                    .stroke(tint, style: StrokeStyle(lineWidth: 3, lineCap: .round))
-                    .rotationEffect(.degrees(90))
-                    .shadow(color: tint.opacity(0.5), radius: 3)
-                Circle()
-                    .fill(Theme.elevated)
-                    .padding(6)
-                Capsule()
-                    .fill(Theme.textPrimary)
-                    .frame(width: 2, height: size * 0.22)
-                    .offset(y: -size * 0.17)
-                    .rotationEffect(.degrees(-135 + 270 * normalized))
-            }
+            KnobFace(value: normalized, size: size, accent: tint == Theme.textSecondary ? HW.gold : tint,
+                     bipolar: range.lowerBound < 0 && range.upperBound > 0)
             .frame(width: size, height: size)
             .contentShape(Circle())
             .gesture(
@@ -58,9 +41,9 @@ struct Knob: View {
                 onBegin()
                 value = defaultValue
             }
-            Text(dragStart != nil ? format(value) : label)
-                .font(.system(size: 9, weight: .semibold, design: .rounded))
-                .foregroundStyle(Theme.textSecondary)
+            Text(dragStart != nil ? format(value) : label.uppercased())
+                .font(.system(size: 8.5, weight: .bold))
+                .foregroundStyle(dragStart != nil ? HW.gold : HW.dim)
                 .lineLimit(1)
         }
         .accessibilityElement()
@@ -87,6 +70,7 @@ struct Fader: View {
     @State private var dragStartPos: Double?
 
     static let maxDB = 6.0
+    static let capHeight: CGFloat = 30
 
     static func position(for db: Double) -> Double {
         if db <= Decibels.silence { return 0 }
@@ -107,31 +91,33 @@ struct Fader: View {
             let pos = Fader.position(for: db)
             let meterDB = Decibels.fromLinear(meterLevel)
             let meterPos = Fader.position(for: meterDB)
-            ZStack(alignment: .bottom) {
-                // Riel
-                RoundedRectangle(cornerRadius: 3)
-                    .fill(Color.black.opacity(0.45))
-                    .frame(width: 6)
-                // Medidor
-                RoundedRectangle(cornerRadius: 3)
-                    .fill(
-                        LinearGradient(colors: [Color(red: 0.3, green: 0.9, blue: 0.6), Color(red: 0.95, green: 0.85, blue: 0.3), Theme.record],
-                                       startPoint: .bottom, endPoint: .top)
-                    )
-                    .frame(width: 6, height: max(0, h * meterPos))
-                    .mask(alignment: .bottom) { Rectangle().frame(height: h) }
-                // Marca de 0 dB
-                Rectangle()
-                    .fill(Theme.textTertiary)
-                    .frame(width: 18, height: 1)
-                    .offset(y: -h * Fader.position(for: 0))
-                // Perilla del fader
-                RoundedRectangle(cornerRadius: 5, style: .continuous)
-                    .fill(LinearGradient(colors: [Color.white.opacity(0.95), Color.white.opacity(0.7)], startPoint: .top, endPoint: .bottom))
-                    .frame(width: 30, height: 16)
-                    .overlay(Rectangle().fill(tint).frame(height: 2))
-                    .shadow(color: .black.opacity(0.5), radius: 3, y: 2)
-                    .offset(y: -(h - 16) * pos)
+            HStack(alignment: .bottom, spacing: 5) {
+                ZStack(alignment: .bottom) {
+                    // Escala
+                    ForEach([6.0, 0, -6, -12, -24, -48], id: \.self) { mark in
+                        Rectangle()
+                            .fill(mark == 0 ? HW.dim : HW.tick)
+                            .frame(width: mark == 0 ? 30 : 22, height: 1)
+                            .offset(y: -(Self.capHeight / 2) - (h - Self.capHeight) * Fader.position(for: mark))
+                    }
+                    // Ranura
+                    Capsule()
+                        .fill(Color.black)
+                        .overlay(Capsule().strokeBorder(Color.white.opacity(0.08), lineWidth: 0.5))
+                        .frame(width: 4)
+                        .padding(.vertical, Self.capHeight / 2 - 2)
+                    // Tapa metálica del fader
+                    FaderCap(width: 24, height: Self.capHeight)
+                        .overlay(Rectangle().fill(tint).frame(height: 1.5).opacity(0.9))
+                        .offset(y: -(h - Self.capHeight) * pos)
+                }
+                .frame(width: 32)
+                .frame(maxHeight: .infinity, alignment: .bottom)
+                // Medidor de segmentos verde / ámbar / rojo
+                SegmentMeter(level: meterPos, segmentHeight: 3.5)
+                    .frame(width: 7)
+                    .padding(.bottom, Self.capHeight / 2 - 4)
+                    .padding(.top, Self.capHeight / 2 - 4)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
             .contentShape(Rectangle())
@@ -142,7 +128,7 @@ struct Fader: View {
                             dragStartPos = pos
                             onBegin()
                         }
-                        let newPos = (dragStartPos ?? pos) - Double(g.translation.height / max(1, h - 16))
+                        let newPos = (dragStartPos ?? pos) - Double(g.translation.height / max(1, h - Self.capHeight))
                         db = (Fader.db(for: newPos) * 10).rounded() / 10
                     }
                     .onEnded { _ in dragStartPos = nil }
@@ -170,17 +156,8 @@ struct MiniMeter: View {
     let level: Float
 
     var body: some View {
-        GeometryReader { geo in
-            let pos = Fader.position(for: Decibels.fromLinear(level))
-            ZStack(alignment: .leading) {
-                Capsule().fill(Color.black.opacity(0.4))
-                Capsule()
-                    .fill(LinearGradient(colors: [Color(red: 0.3, green: 0.9, blue: 0.6), Color(red: 0.95, green: 0.85, blue: 0.3), Theme.record],
-                                         startPoint: .leading, endPoint: .trailing))
-                    .frame(width: geo.size.width * pos)
-            }
-        }
-        .frame(height: 3)
+        SegmentBar(level: Fader.position(for: Decibels.fromLinear(level)), segmentWidth: 3)
+            .frame(height: 5)
     }
 }
 
