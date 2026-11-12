@@ -6,6 +6,9 @@ import WorshipDAWCore
 @Observable
 @MainActor
 final class AppModel {
+    /// El modelo de la app en ejecución (lo usan las pruebas automáticas para manejar la interfaz).
+    static private(set) weak var current: AppModel?
+
     var session: Session?
     var entries: [ProjectStore.Entry] = []
     var errorMessage: String?
@@ -23,10 +26,17 @@ final class AppModel {
         let root = documents.appendingPathComponent("Proyectos", isDirectory: true)
         #endif
         store = ProjectStore(rootURL: root)
+        Self.current = self
         refresh()
         midi.onAction = { [weak self] target, value in
             self?.session?.handleMIDI(target, value: value)
         }
+        #if os(macOS)
+        VST3Catalog.shared.start()
+        #endif
+        #if DEBUG && os(macOS)
+        SelfTest.startIfRequested(app: self)
+        #endif
     }
 
     /// Aplica cambios de Preferencias › Audio al motor abierto.

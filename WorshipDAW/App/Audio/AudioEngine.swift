@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import QuartzCore
 import Synchronization
 import WorshipDAWCore
 
@@ -8,21 +9,31 @@ final class MeterBank: @unchecked Sendable {
     static let masterID = UUID(uuidString: "00000000-0000-0000-0000-00000000AAAA")!
 
     private let lock = NSLock()
-    private var levels: [UUID: Float] = [:]
+    private var levels: [UUID: (value: Float, time: Double)] = [:]
 
     func push(_ value: Float, for id: UUID) {
+        let now = CACurrentMediaTime()
         lock.lock()
-        levels[id] = max(levels[id] ?? 0, value)
+        levels[id] = (max(Self.decayed(levels[id], at: now), value), now)
         lock.unlock()
     }
 
-    /// Devuelve el nivel actual y aplica una caída suave (release del medidor).
+    /// Devuelve el nivel actual con una caída suave (release del medidor).
+    /// La caída depende del tiempo, no de cuántas vistas lo lean (cabecera y mezclador a la vez).
     func read(_ id: UUID) -> Float {
+        let now = CACurrentMediaTime()
         lock.lock()
         defer { lock.unlock() }
-        let v = levels[id] ?? 0
-        levels[id] = v * 0.82
+        let v = Self.decayed(levels[id], at: now)
+        if levels[id] != nil { levels[id] = (v, now) }
         return v
+    }
+
+    /// Cae ×0.82 cada 1/30 s (unos −52 dB por segundo).
+    private static func decayed(_ entry: (value: Float, time: Double)?, at now: Double) -> Float {
+        guard let entry else { return 0 }
+        let v = entry.value * Float(pow(0.82, max(0, now - entry.time) * 30))
+        return v < 0.000_01 ? 0 : v
     }
 
     func reset() {
@@ -32,7 +43,17 @@ final class MeterBank: @unchecked Sendable {
     }
 }
 
-/// Cadena de una pista: Player → EQ → Inserts (AU) → Fader → Master.
+/// Un envío a otra pista: un mezclador propio (nivel y panorama del envío) conectado a la entrada de la pista destino.
+@MainActor
+struct SendNode {
+    let mixer: AVAudioMixerNode
+    var destinationID: UUID
+    /// Entrada del mezclador de entrada del destino (8, 9, …: 0–2 son lo grabado, el monitoreo y el instrumento).
+    var destinationBus: AVAudioNodeBus
+    var preFader: Bool
+}
+
+/// Cadena de una pista: Player → EQ → Inserts (AU/VST3) → Fader → Master, con envíos antes o después del fader.
 @MainActor
 final class TrackStrip {
     let player = AVAudioPlayerNode()
@@ -48,6 +69,11 @@ final class TrackStrip {
     var inserts: [(ref: PluginRef, unit: AVAudioUnit)] = []
     var isLoadingInserts = false
     var needsInsertResync = false
+    /// Envíos a otras pistas, por id del envío.
+    var sends: [UUID: SendNode] = [:]
+
+    /// Último nodo antes del fader (de ahí salen los envíos "antes del fader").
+    var preFaderNode: AVAudioNode { inserts.last?.unit ?? eq }
 
     /// Nodos en orden de señal, del player al fader.
     var chain: [AVAudioNode] {
@@ -61,6 +87,7 @@ final class TrackStrip {
         var nodes = chain
         if let monitorNode { nodes.append(monitorNode) }
         if let instrument { nodes.append(instrument.unit) }
+        nodes.append(contentsOf: sends.values.map(\.mixer))
         return nodes
     }
 
@@ -100,6 +127,11 @@ final class AudioEngine {
     let meters = MeterBank()
 
     private(set) var strips: [UUID: TrackStrip] = [:]
+    /// Salida general: mezcla de pistas → plugins del master → fader master → salida.
+    private let masterBus = AVAudioMixerNode()
+    private(set) var masterInserts: [(ref: PluginRef, unit: AVAudioUnit)] = []
+    private var isLoadingMasterInserts = false
+    private var needsMasterResync = false
     private let clickPlayer = AVAudioPlayerNode()
     private let clickBus = AVAudioMixerNode()
     private var clickBuffer: (key: Timeline, buffer: AVAudioPCMBuffer)?
@@ -135,8 +167,12 @@ final class AudioEngine {
         engine.attach(clickBus)
         engine.connect(clickPlayer, to: clickBus, format: format)
         engine.connect(clickBus, to: engine.mainMixerNode, format: format)
-        engine.mainMixerNode.installTap(onBus: 0, bufferSize: 1024, format: nil,
-                                        block: Self.meterTap(meters, id: MeterBank.masterID))
+        engine.attach(masterBus)
+        connectMasterChain()
+        connectMasterOutput()
+        // El medidor del master mide lo que sale (después de los plugins y el fader master).
+        masterBus.installTap(onBus: 0, bufferSize: 1024, format: nil,
+                             block: Self.meterTap(meters, id: MeterBank.masterID))
         configObserver = NotificationCenter.default.addObserver(
             forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main
         ) { [weak self] _ in
@@ -146,6 +182,7 @@ final class AudioEngine {
                 let wasPlaying = self.isPlaying
                 let position = self.currentPosition
                 self.isPlaying = false
+                self.connectMasterOutput()
                 try? self.start()
                 if wasPlaying, let project = self.latestProject {
                     self.play(project: project, from: position)
@@ -194,7 +231,7 @@ final class AudioEngine {
         engine.stop()
         settings.apply(to: engine)
         if inputPrepared { settings.applyInput(to: engine) }
-        engine.connect(engine.mainMixerNode, to: engine.outputNode, format: nil)
+        connectMasterOutput()
         do {
             engine.prepare()
             try engine.start()
@@ -241,7 +278,6 @@ final class AudioEngine {
                 engine.attach(strip.inMix)
                 engine.attach(strip.eq)
                 engine.attach(strip.fader)
-                engine.connect(strip.fader, to: engine.mainMixerNode, format: format)
                 rebuildChain(strip)
                 strip.fader.installTap(onBus: 0, bufferSize: 1024, format: nil,
                                        block: Self.meterTap(meters, id: track.id))
@@ -251,10 +287,169 @@ final class AudioEngine {
             syncInserts(trackID: track.id)
             syncInstrument(track: track, strip: strip)
         }
+        syncSends(project)
+        syncMasterInserts()
 
         clickBus.outputVolume = project.isClickEnabled ? Decibels.toLinear(project.clickVolumeDB) : 0
-        engine.mainMixerNode.outputVolume = Decibels.toLinear(project.masterVolumeDB)
+        engine.mainMixerNode.outputVolume = 1
+        masterBus.outputVolume = Decibels.toLinear(project.masterVolumeDB)
+        for insert in masterInserts {
+            if let ref = project.masterInserts.first(where: { $0.id == insert.ref.id }) {
+                insert.unit.auAudioUnit.shouldBypassEffect = ref.isBypassed
+            }
+        }
         updateMonitoring()
+    }
+
+    // MARK: - Master: plugins de la salida general
+
+    /// mezcla de pistas → plugins del master → fader master. Se puede cambiar mientras suena;
+    /// la conexión del fader master a la salida no se toca (AVAudioEngine no lo permite en marcha).
+    private func connectMasterChain() {
+        let nodes: [AVAudioNode] = [engine.mainMixerNode] + masterInserts.map(\.unit) + [masterBus]
+        guarded("conectar los plugins del master") {
+            for node in nodes.dropLast() { engine.disconnectNodeOutput(node) }
+            for (a, b) in zip(nodes, nodes.dropFirst()) { engine.connect(a, to: b, format: format) }
+        }
+    }
+
+    /// Ejecuta cambios del grafo de audio atrapando las excepciones de AVAudioEngine (no deben cruzar Swift).
+    @discardableResult
+    func guarded(_ what: String, _ change: () -> Void) -> Bool {
+        do {
+            try WSExceptionCatcher.perform(change)
+            return true
+        } catch {
+            NSLog("[AudioEngine] no se pudo %@: %@", what, error.localizedDescription)
+            onError?("No se pudo \(what): \(error.localizedDescription)")
+            return false
+        }
+    }
+
+    /// Conecta el fader master a la salida con el formato del dispositivo (o el del render offline al exportar).
+    /// Solo con el motor detenido.
+    func connectMasterOutput() {
+        if engine.isRunning, !engine.isInManualRenderingMode {
+            engine.stop()
+        }
+        engine.disconnectNodeOutput(masterBus)
+        var output: AVAudioFormat?
+        if engine.isInManualRenderingMode {
+            output = engine.manualRenderingFormat
+        } else {
+            let hardware = engine.outputNode.outputFormat(forBus: 0)
+            if hardware.sampleRate > 0, hardware.channelCount > 0 { output = hardware }
+        }
+        engine.connect(masterBus, to: engine.outputNode, format: output)
+    }
+
+    /// Carga o descarga los plugins del master para que coincidan con el proyecto.
+    private func syncMasterInserts() {
+        guard let project = latestProject else { return }
+        if masterInserts.map(\.ref.id) == project.masterInserts.map(\.id) { return }
+        if isLoadingMasterInserts {
+            needsMasterResync = true
+            return
+        }
+        isLoadingMasterInserts = true
+        Task { @MainActor in
+            var loaded: [(ref: PluginRef, unit: AVAudioUnit)] = []
+            for ref in project.masterInserts {
+                if let existing = masterInserts.first(where: { $0.ref.id == ref.id }) {
+                    loaded.append((ref, existing.unit))
+                    continue
+                }
+                do {
+                    loaded.append((ref, try await PluginCatalog.instantiate(ref)))
+                } catch {
+                    onError?(error.localizedDescription)
+                }
+            }
+            for node in [engine.mainMixerNode] + masterInserts.map(\.unit) { engine.disconnectNodeOutput(node) }
+            for old in masterInserts where !loaded.contains(where: { $0.ref.id == old.ref.id }) {
+                engine.detach(old.unit)
+            }
+            for new in loaded where new.unit.engine == nil { engine.attach(new.unit) }
+            masterInserts = loaded
+            connectMasterChain()
+            for insert in masterInserts {
+                insert.unit.auAudioUnit.shouldBypassEffect = insert.ref.isBypassed
+            }
+            isLoadingMasterInserts = false
+            if needsMasterResync {
+                needsMasterResync = false
+                syncMasterInserts()
+            }
+        }
+    }
+
+    // MARK: - Envíos entre pistas (sends / buses)
+
+    /// Crea o quita los mezcladores de envío y actualiza sus niveles; si cambió el ruteo, reconecta.
+    private func syncSends(_ project: Project) {
+        var changed = false
+        for track in project.tracks {
+            guard let strip = strips[track.id] else { continue }
+            let wanted = track.sends.filter { $0.destinationID != track.id && strips[$0.destinationID] != nil }
+            for (id, node) in strip.sends where !wanted.contains(where: { $0.id == id && $0.destinationID == node.destinationID }) {
+                engine.disconnectNodeOutput(node.mixer)
+                engine.detach(node.mixer)
+                strip.sends[id] = nil
+                changed = true
+            }
+            for send in wanted {
+                if strip.sends[send.id] == nil {
+                    let mixer = AVAudioMixerNode()
+                    engine.attach(mixer)
+                    strip.sends[send.id] = SendNode(mixer: mixer, destinationID: send.destinationID,
+                                                    destinationBus: 0, preFader: send.isPreFader)
+                    changed = true
+                } else if strip.sends[send.id]?.preFader != send.isPreFader {
+                    strip.sends[send.id]?.preFader = send.isPreFader
+                    changed = true
+                }
+                if let node = strip.sends[send.id] {
+                    node.mixer.outputVolume = project.isSendAudible(send, from: track) ? Decibels.toLinear(send.volumeDB) : 0
+                    node.mixer.pan = Float(max(-1, min(1, send.pan)))
+                }
+            }
+        }
+        if changed { rewireOutputs() }
+    }
+
+    /// Reparte las entradas de cada destino y reconecta las salidas de todas las pistas.
+    private func rewireOutputs() {
+        var nextBus: [UUID: AVAudioNodeBus] = [:]
+        for strip in strips.values {
+            for (id, node) in strip.sends {
+                let bus = nextBus[node.destinationID, default: 8]
+                nextBus[node.destinationID] = bus + 1
+                strip.sends[id]?.destinationBus = bus
+            }
+        }
+        for strip in strips.values { connectOutputs(strip) }
+    }
+
+    /// Salidas de una pista: antes del fader → [fader, envíos pre]; fader → [master, envíos post].
+    private func connectOutputs(_ strip: TrackStrip) {
+        guarded("conectar la salida y los envíos de la pista") {
+            let pre = strip.preFaderNode
+            var prePoints = [AVAudioConnectionPoint(node: strip.fader, bus: 0)]
+            engine.disconnectNodeOutput(pre)
+            engine.disconnectNodeOutput(strip.fader)
+            var postPoints = [AVAudioConnectionPoint(node: engine.mainMixerNode, bus: engine.mainMixerNode.nextAvailableInputBus)]
+            for node in strip.sends.values {
+                engine.disconnectNodeOutput(node.mixer)
+                let point = AVAudioConnectionPoint(node: node.mixer, bus: 0)
+                if node.preFader { prePoints.append(point) } else { postPoints.append(point) }
+            }
+            engine.connect(pre, to: prePoints, fromBus: 0, format: format)
+            engine.connect(strip.fader, to: postPoints, fromBus: 0, format: format)
+            for node in strip.sends.values {
+                guard let destination = strips[node.destinationID] else { continue }
+                engine.connect(node.mixer, to: destination.inMix, fromBus: 0, toBus: node.destinationBus, format: format)
+            }
+        }
     }
 
     private func apply(track: Track, audible: Bool, to strip: TrackStrip) {
@@ -272,25 +467,28 @@ final class AudioEngine {
     }
 
     private func rebuildChain(_ strip: TrackStrip) {
-        let nodes = strip.chain
-        for node in nodes.dropLast() {
-            engine.disconnectNodeOutput(node)
-        }
-        for (a, b) in zip(nodes, nodes.dropFirst()) {
-            if b === strip.inMix {
-                // Bus 0 = lo grabado; bus 1 = monitoreo de entrada.
-                engine.connect(a, to: b, fromBus: 0, toBus: 0, format: format)
-            } else {
-                engine.connect(a, to: b, format: format)
+        let nodes = Array(strip.chain.dropLast())   // del player al último insert (el fader va aparte)
+        guarded("conectar los plugins de la pista") {
+            for node in nodes {
+                engine.disconnectNodeOutput(node)
+            }
+            for (a, b) in zip(nodes, nodes.dropFirst()) {
+                if b === strip.inMix {
+                    // Bus 0 = lo grabado; bus 1 = monitoreo de entrada.
+                    engine.connect(a, to: b, fromBus: 0, toBus: 0, format: format)
+                } else {
+                    engine.connect(a, to: b, format: format)
+                }
             }
         }
+        connectOutputs(strip)
     }
 
     // MARK: - Monitoreo de entrada (escucharte con EQ y plugins mientras grabas)
 
     /// Activa o desactiva el monitoreo de cada pista según su modo, si está armada y el transporte.
     func updateMonitoring() {
-        guard let project = latestProject else { return }
+        guard let project = latestProject, !isSettingUpMonitoring else { return }
         var wanted: [(TrackStrip, Track)] = []
         for track in project.tracks {
             guard let strip = strips[track.id] else { continue }
@@ -300,7 +498,13 @@ final class AudioEngine {
         }
         guard !wanted.isEmpty else { return }
         if inputRing == nil {
-            do { try setUpMonitoringGraph() } catch {
+            isSettingUpMonitoring = true
+            defer { isSettingUpMonitoring = false }
+            do {
+                try setUpMonitoringGraph()
+                monitoringFailed = false
+            } catch {
+                monitoringFailed = true
                 onError?(error.localizedDescription)
                 return
             }
@@ -310,7 +514,12 @@ final class AudioEngine {
             if strip.monitorNode == nil {
                 let node = InputMonitor.makeSourceNode(ring: ring, state: strip.monitorState, format: monitorFormat)
                 engine.attach(node)
-                engine.connect(node, to: strip.inMix, fromBus: 0, toBus: 1, format: monitorFormat)
+                guard guarded("conectar el monitoreo de entrada", {
+                    engine.connect(node, to: strip.inMix, fromBus: 0, toBus: 1, format: monitorFormat)
+                }) else {
+                    engine.detach(node)
+                    continue
+                }
                 strip.monitorNode = node
             }
             let map = track.input.channelMap ?? [0, 0]
@@ -318,6 +527,19 @@ final class AudioEngine {
             strip.monitorState.rightChannel.store(map[1], ordering: .relaxed)
             strip.monitorState.isActive.store(true, ordering: .relaxed)
         }
+    }
+
+    /// Evita volver a entrar mientras se abre la entrada (abrirla detiene y reinicia el motor).
+    private var isSettingUpMonitoring = false
+
+    /// La última vez que se intentó abrir la entrada para monitorear, falló.
+    private(set) var monitoringFailed = false
+
+    /// ¿Se está escuchando la entrada en esta pista (a través de su EQ y plugins)? Para las pruebas.
+    func isMonitoringInput(trackID: UUID) -> Bool {
+        guard let strip = strips[trackID], let node = strip.monitorNode,
+              strip.monitorState.isActive.load(ordering: .relaxed) else { return false }
+        return engine.inputConnectionPoint(for: strip.inMix, inputBus: 1)?.node === node
     }
 
     private func setUpMonitoringGraph() throws {
@@ -329,7 +551,11 @@ final class AudioEngine {
         let wasRunning = engine.isRunning
         engine.stop()
         engine.attach(sink)
-        engine.connect(engine.inputNode, to: sink, format: inFormat)
+        guard guarded("abrir la entrada de audio", { engine.connect(engine.inputNode, to: sink, format: inFormat) }) else {
+            engine.detach(sink)
+            if wasRunning { try? start() }
+            throw EngineError.noInput
+        }
         inputRing = ring
         sinkNode = sink
         monitorFormat = AVAudioFormat(standardFormatWithSampleRate: inFormat.sampleRate, channels: 2)
@@ -384,6 +610,7 @@ final class AudioEngine {
     }
 
     func pluginUnit(trackID: UUID, pluginID: UUID) -> AVAudioUnit? {
+        if trackID == MeterBank.masterID { return masterInserts.first { $0.ref.id == pluginID }?.unit }
         if let instrument = strips[trackID]?.instrument, instrument.ref.id == pluginID { return instrument.unit }
         return strips[trackID]?.inserts.first { $0.ref.id == pluginID }?.unit
     }
@@ -464,9 +691,18 @@ final class AudioEngine {
     /// Latencia de salida: se descuenta al grabar MIDI (tocas sobre lo que escuchas).
     var outputLatency: TimeInterval { engine.outputNode.presentationLatency }
 
-    /// Convierte una hora del reloj (host time) en posición de la línea de tiempo de la última reproducción.
+    /// Convierte una hora del reloj (host time) en posición de la línea de tiempo de la reproducción actual.
+    ///
+    /// Usa el reloj del audio (el último bloque que se procesó), no la hora en que se pidió reproducir:
+    /// si el dispositivo tarda en arrancar (otra app usando la interfaz, la interfaz despertando), las notas
+    /// grabadas quedan igual alineadas con lo que se escuchó.
     func timelinePosition(forHostTime host: UInt64) -> TimeInterval {
-        playStartPosition + AVAudioTime.seconds(forHostTime: host) - AVAudioTime.seconds(forHostTime: playStartHostTime)
+        if isPlaying, let nodeTime = clickPlayer.lastRenderTime, nodeTime.isHostTimeValid, nodeTime.isSampleTimeValid,
+           let playerTime = clickPlayer.playerTime(forNodeTime: nodeTime), playerTime.sampleRate > 0 {
+            let rendered = startPosition + Double(playerTime.sampleTime) / playerTime.sampleRate
+            return rendered + AVAudioTime.seconds(forHostTime: host) - AVAudioTime.seconds(forHostTime: nodeTime.hostTime)
+        }
+        return playStartPosition + AVAudioTime.seconds(forHostTime: host) - AVAudioTime.seconds(forHostTime: playStartHostTime)
     }
 
     /// Captura el estado actual de todos los plugins cargados para guardarlo en el proyecto.
@@ -478,6 +714,13 @@ final class AudioEngine {
                     states[insert.ref.id] = data
                 }
             }
+            // También el instrumento de las pistas MIDI (su preset y ajustes).
+            if let instrument = strip.instrument, let data = PluginCatalog.serializedState(of: instrument.unit) {
+                states[instrument.ref.id] = data
+            }
+        }
+        for insert in masterInserts {
+            if let data = PluginCatalog.serializedState(of: insert.unit) { states[insert.ref.id] = data }
         }
         return states
     }
@@ -507,6 +750,10 @@ final class AudioEngine {
         playStartPosition = position
         playStartHostTime = startHost
         isPlaying = true
+        #if os(macOS)
+        WSVST3Host.setTransportTempo(project.bpm, numerator: Int32(project.beatsPerBar), denominator: 4,
+                                     playing: true, positionSeconds: max(0, position))
+        #endif
         midiScheduler.start(events: midiEvents(project: project, from: position), startHostTime: startHost,
                             playFrom: position, sampleRate: format.sampleRate)
         refreshLiveMIDITargets()
@@ -518,6 +765,12 @@ final class AudioEngine {
         midiScheduler.stop()
         stopPlayers()
         isPlaying = false
+        #if os(macOS)
+        if let project = latestProject {
+            WSVST3Host.setTransportTempo(project.bpm, numerator: Int32(project.beatsPerBar), denominator: 4,
+                                         playing: false, positionSeconds: max(0, startPosition))
+        }
+        #endif
         updateMonitoring()
     }
 
@@ -575,7 +828,11 @@ final class AudioEngine {
     /// Prepara la entrada (hay que hacerlo con el motor detenido la primera vez).
     func prepareInput() throws {
         guard !inputPrepared else { return }
-        stop()
+        // Detener sin pasar por stop(): stop() revisa el monitoreo, que llama a esta función (bucle infinito).
+        if isPlaying { startPosition = currentPosition }
+        midiScheduler.stop()
+        stopPlayers()
+        isPlaying = false
         engine.stop()
         settings.applyInput(to: engine)
         let input = engine.inputNode
@@ -654,12 +911,14 @@ final class AudioEngine {
         if sinkNode != nil { engine.disconnectNodeOutput(engine.inputNode) }
         defer {
             engine.disableManualRenderingMode()
+            connectMasterOutput()
             if let sinkNode, let inputFormat { engine.connect(engine.inputNode, to: sinkNode, format: inputFormat) }
             clickBus.outputVolume = clickVolume
             try? start()
         }
         do {
             try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 4096)
+            connectMasterOutput()
             try engine.start()
         } catch {
             throw EngineError.exportFailed(error.localizedDescription)

@@ -1,7 +1,30 @@
 import AVFoundation
 import Foundation
+import UniformTypeIdentifiers
+#if os(macOS)
+import AppKit
+#endif
 import Observation
 import WorshipDAWCore
+
+/// Pedido de abrir el navegador de plugins para una pista (o para el master: `Session.masterID`).
+struct PluginPickerRequest: Identifiable {
+    let id = UUID()
+    let trackID: UUID
+    let kind: PluginBrowser.Kind
+
+    var isMaster: Bool { trackID == Session.masterID }
+}
+
+/// Lo que se está grabando, para dibujarlo en vivo en las pistas (como REAPER).
+struct LiveRecordingPreview: Equatable {
+    /// Donde empieza la toma (el cursor de edición; la cuenta previa queda antes).
+    var start: TimeInterval
+    var audioTrackIDs: [UUID]
+    var midiTrackIDs: [UUID]
+    /// Notas tocadas hasta ahora (tiempos desde `start`); las que siguen apretadas llegan hasta el cursor.
+    var notes: [MIDINote] = []
+}
 
 /// Estado de un proyecto abierto: modelo, transporte, selección y edición.
 @Observable
@@ -36,11 +59,35 @@ final class Session {
     var lastExportURL: URL?
     var isImporting = false
 
+    // Pedidos de interfaz (los presenta el editor)
+    /// Navegador de plugins abierto: elegir instrumento o agregar un efecto a una pista.
+    var pluginPicker: PluginPickerRequest?
+    /// Editor de plugin en hoja (iPhone/iPad). En Mac cada plugin abre su propia ventana.
+    var editingPlugin: PluginEditorTarget?
+
+    /// Sección bajo el cursor de reproducción (solo cambia al cruzar de sección).
+    private(set) var currentSectionID: UUID?
+    /// Los medidores se animan mientras suena algo (y un instante después de detener).
+    private(set) var metersRunning = false
+    /// Largo extra de la línea de tiempo cuando la reproducción pasa el final del contenido.
+    private(set) var playExtent: TimeInterval = 0
+    /// Toma en curso, dibujada en vivo mientras se graba.
+    private(set) var liveRecording: LiveRecordingPreview?
+
     @ObservationIgnored private var undoStack: [Project] = []
     @ObservationIgnored private var redoStack: [Project] = []
     @ObservationIgnored private var ticker: Timer?
     @ObservationIgnored private var saveTask: Task<Void, Never>?
     @ObservationIgnored private var recording: (url: URL?, start: TimeInterval, audio: [UUID], midi: [UUID])?
+    @ObservationIgnored private var liveInputActive = false
+    @ObservationIgnored private var meterStopTask: Task<Void, Never>?
+    @ObservationIgnored private var cachedPluginStates: [UUID: Data] = [:]
+    @ObservationIgnored private var lastLivePreview: TimeInterval = 0
+    /// Mientras suena o se graba, macOS no debe frenar la app (App Nap) aunque esté en segundo plano.
+    @ObservationIgnored private var transportActivity: NSObjectProtocol?
+    @ObservationIgnored private var lastStateCapture = Date.distantPast
+    /// Las escrituras a disco van en orden y fuera del hilo principal.
+    @ObservationIgnored private let saveQueue = DispatchQueue(label: "worship.project.save", qos: .utility)
 
     var canUndo: Bool { !undoStack.isEmpty }
     var canRedo: Bool { !redoStack.isEmpty }
@@ -55,11 +102,18 @@ final class Session {
         audio.sync(project: project, projectURL: url)
         do { try audio.start() } catch { errorMessage = error.localizedDescription }
         refreshLiveMIDI()
+        refreshCurrentSection()
     }
 
     func close() {
         stop()
+        saveTask?.cancel()
+        meterStopTask?.cancel()
         saveNow()
+        #if os(macOS)
+        PluginWindowManager.shared.closeAll()
+        MIDIEditorWindowManager.shared.closeAll(for: self)
+        #endif
         audio.shutdown()
     }
 
@@ -83,6 +137,11 @@ final class Session {
         project = newValue
         audio.sync(project: newValue, projectURL: url)
         refreshLiveMIDI()
+        refreshCurrentSection()
+        #if os(macOS)
+        PluginWindowManager.shared.reconcile(with: newValue)
+        MIDIEditorWindowManager.shared.reconcile(with: newValue, session: self)
+        #endif
         scheduleSave()
     }
 
@@ -94,6 +153,36 @@ final class Session {
             ids = [selected]
         }
         audio.setLiveMIDITracks(ids)
+        liveInputActive = !ids.isEmpty || project.tracks.contains { $0.isArmed }
+        updateMeters()
+    }
+
+    /// Enciende los medidores mientras hay sonido y los apaga un momento después (para que caigan a cero).
+    private func updateMeters() {
+        if isPlaying || isRecording || liveInputActive {
+            meterStopTask?.cancel()
+            meterStopTask = nil
+            if !metersRunning { metersRunning = true }
+        } else if metersRunning, meterStopTask == nil {
+            meterStopTask = Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(1500))
+                guard !Task.isCancelled, let self else { return }
+                self.meterStopTask = nil
+                if !(self.isPlaying || self.isRecording || self.liveInputActive) { self.metersRunning = false }
+            }
+        }
+    }
+
+    /// Mueve el cursor de reproducción y actualiza lo que depende de él sin redibujar de más.
+    private func movePlayhead(to time: TimeInterval) {
+        playhead = time
+        if time + 20 > timelineLength { playExtent = time + 120 }
+        refreshCurrentSection()
+    }
+
+    private func refreshCurrentSection() {
+        let id = project.section(at: playhead)?.id
+        if id != currentSectionID { currentSectionID = id }
     }
 
     /// Registra un punto de deshacer antes de un gesto continuo.
@@ -121,25 +210,66 @@ final class Session {
         saveTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(800))
             guard !Task.isCancelled else { return }
-            self?.saveNow()
+            self?.autosave()
         }
     }
 
-    func saveNow() {
+    /// Copia del proyecto con el estado de los plugins (efectos e instrumentos) incluido.
+    /// Pedir el estado a cada plugin puede ser lento, así que el autoguardado lo hace cada tantos segundos.
+    private func snapshotForSaving(freshPluginStates: Bool) -> Project {
+        if freshPluginStates || Date().timeIntervalSince(lastStateCapture) > 5 {
+            for (id, data) in audio.pluginStates() { cachedPluginStates[id] = data }
+            lastStateCapture = Date()
+        }
         var snapshot = project
-        let states = audio.pluginStates()
         for t in snapshot.tracks.indices {
             for i in snapshot.tracks[t].inserts.indices {
-                if let state = states[snapshot.tracks[t].inserts[i].id] {
+                if let state = cachedPluginStates[snapshot.tracks[t].inserts[i].id] {
                     snapshot.tracks[t].inserts[i].state = state
                 }
             }
+            if let id = snapshot.tracks[t].instrument?.id, let state = cachedPluginStates[id] {
+                snapshot.tracks[t].instrument?.state = state
+            }
         }
+        for i in snapshot.masterInserts.indices {
+            if let state = cachedPluginStates[snapshot.masterInserts[i].id] { snapshot.masterInserts[i].state = state }
+        }
+        // El proyecto en memoria también recuerda los ajustes (para deshacer la eliminación de un plugin).
+        if snapshot != project { project = snapshot }
+        return snapshot
+    }
+
+    /// Guarda ahora mismo y espera a que termine (cerrar proyecto, salir de la app, ⌘S).
+    func saveNow() {
+        saveTask?.cancel()
+        let snapshot = snapshotForSaving(freshPluginStates: true)
+        let url = url
         do {
-            try ProjectStore.save(snapshot, to: url)
+            try saveQueue.sync { try ProjectStore.save(snapshot, to: url) }
         } catch {
             errorMessage = "No se pudo guardar: \(error.localizedDescription)"
         }
+    }
+
+    /// Autoguardado: prepara la copia aquí y escribe el archivo en segundo plano.
+    private func autosave() {
+        let snapshot = snapshotForSaving(freshPluginStates: false)
+        let url = url
+        saveQueue.async { [weak self] in
+            do {
+                try ProjectStore.save(snapshot, to: url)
+            } catch {
+                let message = "No se pudo guardar: \(error.localizedDescription)"
+                DispatchQueue.main.async { self?.errorMessage = message }
+            }
+        }
+    }
+
+    /// Guarda el estado de los plugins en el próximo autoguardado (al cerrar la ventana de un plugin).
+    func pluginStateChanged() {
+        lastStateCapture = .distantPast
+        scheduleSave()
     }
 
     // MARK: - Transporte
@@ -154,10 +284,17 @@ final class Session {
 
     /// Arranca el transporte desde `position` (puede ser negativa durante la cuenta previa).
     private func startPlayback(from position: TimeInterval) {
-        playhead = position
+        movePlayhead(to: position)
         audio.play(project: project, from: position)
         isPlaying = audio.isPlaying
-        if isPlaying { startTicker() }
+        if isPlaying {
+            startTicker()
+            if transportActivity == nil {
+                transportActivity = ProcessInfo.processInfo.beginActivity(
+                    options: [.userInitiated, .latencyCritical], reason: "Reproduciendo o grabando")
+            }
+        }
+        updateMeters()
     }
 
     func stop() {
@@ -166,13 +303,18 @@ final class Session {
         isPlaying = false
         stopTicker()
         // Como REAPER: al detener, el cursor vuelve al cursor de edición.
-        playhead = editCursor
+        movePlayhead(to: editCursor)
+        updateMeters()
+        if let transportActivity {
+            ProcessInfo.processInfo.endActivity(transportActivity)
+            self.transportActivity = nil
+        }
     }
 
     /// Mueve el cursor de edición (clic en la regla o en una pista). Si está sonando, salta ahí.
     func seek(to time: TimeInterval) {
         editCursor = max(0, time)
-        playhead = editCursor
+        movePlayhead(to: editCursor)
         if isPlaying && !isRecording {
             audio.play(project: project, from: playhead)
         }
@@ -190,7 +332,7 @@ final class Session {
 
     private func startTicker() {
         stopTicker()
-        let timer = Timer(timeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
+        let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.tick() }
         }
         RunLoop.main.add(timer, forMode: .common)
@@ -207,11 +349,28 @@ final class Session {
         let position = audio.currentPosition
         let loop = project.loop
         if loop.isEnabled, !isRecording, loop.length > 0.1, position >= loop.end, editCursor < loop.end {
-            playhead = loop.start
+            movePlayhead(to: loop.start)
             audio.play(project: project, from: loop.start)
             return
         }
-        playhead = position
+        movePlayhead(to: position)
+        if isRecording { updateLiveRecording(at: position) }
+    }
+
+    /// Convierte lo tocado hasta ahora en notas para verlas mientras se graba (unas 12 veces por segundo).
+    private func updateLiveRecording(at position: TimeInterval) {
+        guard var preview = liveRecording, !preview.midiTrackIDs.isEmpty,
+              position - lastLivePreview > 0.08 || position < lastLivePreview else { return }
+        lastLivePreview = position
+        let latency = audio.outputLatency
+        let events = LiveMIDIRouter.shared.recordedSoFar().map { e in
+            TimedMIDIEvent(time: audio.timelinePosition(forHostTime: e.host) - latency,
+                           status: e.message.status, data1: e.message.data1, data2: e.message.data2)
+        }
+        let notes = MIDIRecording.notes(from: events, start: preview.start, end: max(preview.start, position))
+        guard notes != preview.notes else { return }
+        preview.notes = notes
+        liveRecording = preview
     }
 
     // MARK: - Grabación
@@ -255,7 +414,10 @@ final class Session {
             }
             if !midiTargets.isEmpty { LiveMIDIRouter.shared.beginRecording() }
             recording = (tempURL, editCursor, audioTargets, midiTargets)
+            liveRecording = LiveRecordingPreview(start: editCursor, audioTrackIDs: audioTargets, midiTrackIDs: midiTargets)
+            lastLivePreview = 0
             isRecording = true
+            updateMeters()
             // Cuenta previa: arrancar N compases antes (solo suena el click y lo ya grabado).
             let countIn = Double(audio.settings.countInBars) * project.timeline.secondsPerBar
             startPlayback(from: editCursor - countIn)
@@ -265,6 +427,7 @@ final class Session {
     private func finishRecording() {
         guard let info = recording else { return }
         recording = nil
+        liveRecording = nil
         let stopPosition = audio.currentPosition
         let takeNumber = project.tracks.flatMap(\.clips).filter { $0.name.contains("Toma") }.count
             + project.tracks.flatMap(\.midiClips).count + 1
@@ -406,12 +569,16 @@ final class Session {
     // MARK: - Pistas
 
     func addTrack(role: TrackRole = .audio) {
+        if role == .bus {
+            createSendTrack()
+            return
+        }
         edit { p in
             let name: String
             switch role {
             case .guide: name = "Guía"
             case .instrument: name = "Instrumento \(p.tracks.filter(\.isInstrument).count + 1)"
-            case .audio: name = "Audio \(p.tracks.count + 1)"
+            case .audio, .bus: name = "Audio \(p.tracks.count + 1)"
             }
             let track = p.addTrack(name: name, role: role)
             if role == .instrument, let i = p.trackIndex(track.id) {
@@ -421,11 +588,162 @@ final class Session {
             self.selectedTrackID = track.id
         }
         refreshLiveMIDI()
+        // Pista de instrumento nueva: suena ya con el piano de Apple y ofrece elegir otro instrumento.
+        if role == .instrument, let id = selectedTrackID { chooseInstrument(for: id) }
+    }
+
+    // MARK: - Escucharse con los plugins (monitoreo de entrada)
+
+    /// Auriculares de la pista: arma la pista y enciende el monitoreo (se escucha la entrada a través del EQ y
+    /// los plugins, también mientras suena la canción); otro clic lo apaga.
+    func toggleMonitoring(_ trackID: UUID) {
+        guard let i = project.trackIndex(trackID) else { return }
+        let track = project.tracks[i]
+        let wasOn = track.isArmed && track.monitor != .off
+        updateTrack(trackID) { t in
+            if wasOn {
+                t.monitor = .off
+            } else {
+                t.monitor = .on
+                t.isArmed = true
+                if t.input == .off { t.input = .mono(0) }
+            }
+        }
+        if !wasOn && audio.monitoringFailed {
+            errorMessage = "No se pudo abrir la entrada de audio. Revisa en Preferencias › Audio que esté elegida tu interfaz o micrófono."
+        }
+    }
+
+    // MARK: - Envíos (sends) y pistas de envío (buses)
+
+    /// Pista de envío nueva (como en REAPER: una pista con la reverb a la que mandas otras pistas).
+    /// Si se crea desde una pista, ya queda enviando a ella. Ofrece elegir el efecto enseguida.
+    @discardableResult
+    func createSendTrack(from source: UUID? = nil) -> UUID? {
+        var busID: UUID?
+        edit { p in
+            let number = p.tracks.filter(\.isBus).count + 1
+            let track = p.addTrack(name: "Envío \(number)", role: .bus)
+            if let i = p.trackIndex(track.id) {
+                p.tracks[i].input = .off
+                p.tracks[i].color = .teal
+            }
+            if let source { p.addSend(from: source, to: track.id) }
+            busID = track.id
+        }
+        if let busID {
+            selectedTrackID = busID
+            chooseInsert(for: busID)
+        }
+        return busID
+    }
+
+    /// Adherir o quitar una pista de una pista de envío (crea o borra el envío).
+    func toggleSend(from source: UUID, to destination: UUID) {
+        if project.send(from: source, to: destination) != nil {
+            edit { $0.removeSend(from: source, to: destination) }
+        } else if project.canAddSend(from: source, to: destination) {
+            edit { $0.addSend(from: source, to: destination) }
+        } else {
+            errorMessage = "No se puede enviar ahí: armaría un circuito (una pista volvería a recibir su propio sonido)."
+        }
+    }
+
+    /// Adhiere todas las pistas posibles a una pista de envío (un solo paso de deshacer).
+    func adhereAllTracks(to busID: UUID) {
+        edit { p in
+            for source in p.tracks where source.id != busID { p.addSend(from: source.id, to: busID) }
+        }
+    }
+
+    func updateSend(_ sendID: UUID, undoable: Bool = true, _ change: (inout TrackSend) -> Void) {
+        edit(undoable: undoable) { $0.updateSend(sendID, change) }
+    }
+
+    func trackName(_ id: UUID) -> String {
+        project.tracks.first { $0.id == id }?.name ?? "—"
     }
 
     func removeTrack(_ id: UUID) {
         edit { $0.removeTrack(id) }
         if selectedTrackID == id { selectedTrackID = project.tracks.first?.id }
+    }
+
+    // MARK: - Plugins (efectos e instrumentos)
+
+    /// Abre el navegador para elegir el instrumento de una pista MIDI.
+    func chooseInstrument(for trackID: UUID) {
+        pluginPicker = PluginPickerRequest(trackID: trackID, kind: .instruments)
+    }
+
+    /// Abre el navegador para agregar un efecto a la pista.
+    func chooseInsert(for trackID: UUID) {
+        pluginPicker = PluginPickerRequest(trackID: trackID, kind: .effects)
+    }
+
+    /// "Pista" que representa al master en las funciones de plugins (abrir, bypass, quitar).
+    nonisolated static let masterID = MeterBank.masterID
+
+    /// Abre el navegador para agregar un plugin al master (limitador, EQ, reverb general…).
+    func chooseMasterInsert() {
+        pluginPicker = PluginPickerRequest(trackID: Self.masterID, kind: .effects)
+    }
+
+    /// Aplica lo elegido en el navegador y abre la interfaz del plugin (como al insertar FX en REAPER).
+    func pick(_ plugin: AvailablePlugin, for request: PluginPickerRequest) {
+        pluginPicker = nil
+        let ref = plugin.makeRef()
+        if request.isMaster {
+            edit { $0.masterInserts.append(ref) }
+        } else {
+            switch request.kind {
+            case .instruments:
+                updateTrack(request.trackID) { t in
+                    t.role = .instrument
+                    t.instrument = ref
+                }
+            case .effects:
+                updateTrack(request.trackID) { $0.inserts.append(ref) }
+            }
+            guard project.trackIndex(request.trackID) != nil else { return }
+        }
+        #if os(macOS)
+        openPlugin(ref, trackID: request.trackID)
+        #else
+        // En iPhone/iPad hay que esperar a que se cierre la hoja del navegador antes de abrir otra.
+        Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(600))
+            self?.openPlugin(ref, trackID: request.trackID)
+        }
+        #endif
+    }
+
+    /// Muestra la interfaz de un plugin: ventana propia en Mac, hoja en iPhone/iPad.
+    func openPlugin(_ ref: PluginRef, trackID: UUID) {
+        #if os(macOS)
+        PluginWindowManager.shared.open(ref, trackID: trackID, session: self)
+        #else
+        editingPlugin = PluginEditorTarget(trackID: trackID, plugin: ref)
+        #endif
+    }
+
+    /// Cambia los plugins de una pista o del master (`Session.masterID`).
+    private func updateInserts(of trackID: UUID, _ change: (inout [PluginRef]) -> Void) {
+        if trackID == Self.masterID {
+            edit { change(&$0.masterInserts) }
+        } else {
+            updateTrack(trackID) { change(&$0.inserts) }
+        }
+    }
+
+    func toggleBypass(_ pluginID: UUID, trackID: UUID) {
+        updateInserts(of: trackID) { inserts in
+            if let i = inserts.firstIndex(where: { $0.id == pluginID }) { inserts[i].isBypassed.toggle() }
+        }
+    }
+
+    func removeInsert(_ pluginID: UUID, trackID: UUID) {
+        updateInserts(of: trackID) { $0.removeAll { $0.id == pluginID } }
     }
 
     func updateTrack(_ id: UUID, undoable: Bool = true, _ change: (inout Track) -> Void) {
@@ -493,8 +811,181 @@ final class Session {
                             duration: project.timeline.secondsPerBar * Double(bars))
         edit { $0.addMIDIClip(clip, toTrack: trackID) }
         selectedTrackID = trackID
-        selectedClipID = clip.id
-        editingMIDIClipID = clip.id
+        openMIDIEditor(clip.id)
+    }
+
+    /// Abre el editor MIDI: ventana propia en Mac (se puede minimizar o cerrar y seguir con el audio), hoja en iPhone/iPad.
+    func openMIDIEditor(_ clipID: UUID) {
+        guard let loc = project.midiClipLocation(clipID) else { return }
+        selectedClipID = clipID
+        selectedTrackID = project.tracks[loc.track].id
+        #if os(macOS)
+        MIDIEditorWindowManager.shared.open(clipID: clipID, session: self)
+        #else
+        editingMIDIClipID = clipID
+        #endif
+    }
+
+    func closeMIDIEditor(_ clipID: UUID) {
+        #if os(macOS)
+        MIDIEditorWindowManager.shared.close(clipID: clipID)
+        #else
+        if editingMIDIClipID == clipID { editingMIDIClipID = nil }
+        #endif
+    }
+
+    /// Recorta o alarga un ítem MIDI desde su borde izquierdo; las notas no se mueven en la canción.
+    func trimMIDIClipStart(_ id: UUID, to start: TimeInterval) {
+        let minimum = project.timeline.secondsPerBeat / 4
+        edit { $0.trimMIDIClipStart(id, to: start, minimumLength: minimum) }
+    }
+
+    /// Alarga o acorta un ítem MIDI desde su borde derecho (las notas que quedan fuera no suenan).
+    func resizeMIDIClip(_ id: UUID, to duration: TimeInterval) {
+        let minimum = project.timeline.secondsPerBeat / 4
+        updateMIDIClip(id) { $0.duration = max(minimum, duration) }
+    }
+
+    // MARK: - Archivos MIDI (.mid)
+
+    /// Exporta un ítem MIDI (desde su inicio) a un archivo .mid.
+    func exportMIDI(clipID: UUID) {
+        guard let notes = project.midiExportNotes(clipID: clipID), let clip = midiClip(clipID)?.clip else { return }
+        saveMIDIFile(notes: notes, name: clip.name)
+    }
+
+    /// Exporta todos los ítems MIDI de una pista, en su posición desde el compás 1.
+    func exportMIDI(trackID: UUID) {
+        guard let notes = project.midiExportNotes(trackID: trackID),
+              let i = project.trackIndex(trackID) else { return }
+        saveMIDIFile(notes: notes, name: "\(project.name) – \(project.tracks[i].name)")
+    }
+
+    /// Exporta el ítem MIDI seleccionado o, si no hay, la pista seleccionada (menú Archivo).
+    func exportSelectedMIDI() {
+        if let id = selectedClipID, project.midiClipLocation(id) != nil {
+            exportMIDI(clipID: id)
+        } else if let id = selectedTrackID, let i = project.trackIndex(id), project.tracks[i].isInstrument {
+            exportMIDI(trackID: id)
+        } else {
+            errorMessage = "Selecciona un ítem MIDI o una pista de instrumento para exportar."
+        }
+    }
+
+    /// Datos del archivo .mid con el tempo y el compás del proyecto.
+    func midiFileData(notes: [MIDINote], name: String) -> Data {
+        StandardMIDIFile.data(notes: notes, bpm: project.bpm, beatsPerBar: project.beatsPerBar, name: name)
+    }
+
+    private func saveMIDIFile(notes: [MIDINote], name: String) {
+        guard !notes.isEmpty else {
+            errorMessage = "No hay notas para exportar."
+            return
+        }
+        let data = midiFileData(notes: notes, name: name)
+        let fileName = ProjectStore.safeFileName(name) + ".mid"
+        let exportsDir = url.appendingPathComponent("Exports", isDirectory: true)
+        try? FileManager.default.createDirectory(at: exportsDir, withIntermediateDirectories: true)
+        #if os(macOS)
+        let panel = NSSavePanel()
+        panel.title = "Exportar MIDI"
+        panel.message = "El archivo .mid guarda el tempo (\(Int(project.bpm.rounded())) BPM) y el compás de la canción."
+        panel.allowedContentTypes = [.midi]
+        panel.nameFieldStringValue = fileName
+        panel.directoryURL = exportsDir
+        panel.canCreateDirectories = true
+        guard panel.runModal() == .OK, let dest = panel.url else { return }
+        do {
+            try data.write(to: dest, options: .atomic)
+            statusMessage = "MIDI exportado: \(dest.lastPathComponent)"
+            clearStatusSoon()
+        } catch {
+            errorMessage = "No se pudo exportar el MIDI: \(error.localizedDescription)"
+        }
+        #else
+        let dest = exportsDir.appendingPathComponent(fileName)
+        do {
+            try data.write(to: dest, options: .atomic)
+            lastExportURL = dest
+            statusMessage = "MIDI exportado en Exports: \(dest.lastPathComponent)"
+            clearStatusSoon()
+        } catch {
+            errorMessage = "No se pudo exportar el MIDI: \(error.localizedDescription)"
+        }
+        #endif
+    }
+
+    private func clearStatusSoon() {
+        let message = statusMessage
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(4))
+            if self?.statusMessage == message { self?.statusMessage = nil }
+        }
+    }
+
+    /// Importa archivos .mid: a la pista de instrumento indicada o seleccionada, o a una pista nueva por archivo.
+    func importMIDI(urls: [URL], to trackID: UUID? = nil, at start: TimeInterval? = nil) {
+        let position = start ?? editCursor
+        for source in urls {
+            let accessing = source.startAccessingSecurityScopedResource()
+            defer { if accessing { source.stopAccessingSecurityScopedResource() } }
+            do {
+                let contents = try StandardMIDIFile.read(Data(contentsOf: source),
+                                                         secondsPerBeat: project.timeline.secondsPerBeat)
+                guard !contents.notes.isEmpty else {
+                    errorMessage = "\(source.lastPathComponent) no tiene notas."
+                    continue
+                }
+                let fileName = source.deletingPathExtension().lastPathComponent
+                let name = contents.name ?? fileName
+                // Largo: hasta la última nota, redondeado al compás.
+                let bar = project.timeline.secondsPerBar
+                let last = contents.notes.map(\.end).max() ?? bar
+                let length = max(bar, (last / bar).rounded(.up) * bar)
+                var target: UUID?
+                if urls.count == 1, let id = trackID ?? selectedTrackID,
+                   let i = project.trackIndex(id), project.tracks[i].isInstrument {
+                    target = id
+                }
+                var clipID: UUID?
+                edit { p in
+                    let id: UUID
+                    if let target {
+                        id = target
+                    } else {
+                        let track = p.addTrack(name: fileName, role: .instrument)
+                        if let i = p.trackIndex(track.id) {
+                            p.tracks[i].instrument = PluginCatalog.defaultInstrument
+                            p.tracks[i].input = .off
+                        }
+                        id = track.id
+                    }
+                    let clip = MIDIClip(name: name, start: max(0, position), duration: length, notes: contents.notes)
+                    p.addMIDIClip(clip, toTrack: id)
+                    clipID = clip.id
+                    target = id
+                }
+                selectedTrackID = target
+                selectedClipID = clipID
+                if let bpm = contents.fileBPM, abs(bpm - project.bpm) > 0.5 {
+                    statusMessage = "MIDI importado (el archivo estaba a \(Int(bpm.rounded())) BPM; se adaptó a \(Int(project.bpm.rounded())) BPM)"
+                } else {
+                    statusMessage = "MIDI importado: \(contents.notes.count) notas"
+                }
+                clearStatusSoon()
+            } catch {
+                errorMessage = "No se pudo importar \(source.lastPathComponent): \(error.localizedDescription)"
+            }
+        }
+        refreshLiveMIDI()
+    }
+
+    /// Importa audio y MIDI juntos (arrastrar archivos o ⌘I): cada archivo va por su lado.
+    func importFiles(urls: [URL], to trackID: UUID? = nil, at start: TimeInterval? = nil) {
+        let midi = urls.filter { ["mid", "midi", "smf", "kar"].contains($0.pathExtension.lowercased()) }
+        let audio = urls.filter { !midi.contains($0) }
+        if !midi.isEmpty { importMIDI(urls: midi, to: midi.count == 1 ? trackID : nil, at: start) }
+        if !audio.isEmpty { importAudio(urls: audio, to: audio.count == 1 ? trackID : nil, at: start) }
     }
 
     // MARK: - Secciones
@@ -606,6 +1097,7 @@ final class Session {
 
     /// Duración visible de la línea de tiempo (contenido + margen).
     var timelineLength: TimeInterval {
-        max(project.contentEnd + 30, 180, playhead + 20)
+        // No depende del cursor de reproducción: así el arreglo no se redibuja en cada cuadro al sonar.
+        max(project.contentEnd + 30, 180, editCursor + 20, playExtent)
     }
 }

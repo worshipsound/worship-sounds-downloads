@@ -1,43 +1,50 @@
 import SwiftUI
 import WorshipDAWCore
 
+/// Cuánto muestra cada canal según la altura disponible del mezclador.
+enum MixerDensity: Equatable {
+    /// Inserts, EQ, paneo y fader.
+    case full
+    /// Sin las perillas de EQ (siguen en el inspector).
+    case medium
+    /// Solo lo esencial: plugins en un menú, fader y M/S/R.
+    case compact
+
+    init(stripHeight: CGFloat) {
+        if stripHeight >= 540 { self = .full } else if stripHeight >= 360 { self = .medium } else { self = .compact }
+    }
+
+    /// Altura mínima del mezclador para que el canal compacto entre completo.
+    static let minimumMixerHeight: CGFloat = 270
+}
+
 struct MixerView: View {
     @Bindable var session: Session
     let midi: MIDIManager
-    @State private var pluginTarget: UUID?
-    @State private var instrumentTarget: UUID?
-    @State private var editingPlugin: PluginEditorTarget?
 
     var body: some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: 8) {
-                ForEach(session.project.tracks) { track in
-                    ChannelStrip(session: session, track: track, midi: midi,
-                                 onChooseInstrument: { instrumentTarget = track.id },
-                                 onAddPlugin: { pluginTarget = track.id },
-                                 onOpenPlugin: { ref in editingPlugin = PluginEditorTarget(trackID: track.id, plugin: ref) })
+        GeometryReader { geo in
+            let density = MixerDensity(stripHeight: geo.size.height - 20)
+            let tracks = session.project.tracks
+            let hasSlotRow = tracks.contains { $0.isInstrument || $0.isBus }
+            let names = Dictionary(uniqueKeysWithValues: tracks.map { ($0.id, $0.name) })
+            ScrollView(.horizontal) {
+                HStack(spacing: 8) {
+                    ForEach(Array(tracks.enumerated()), id: \.element.id) { index, track in
+                        ChannelStrip(session: session, track: track, index: index, midi: midi,
+                                     density: density, reserveInstrumentRow: hasSlotRow,
+                                     sendNames: track.sends.map { names[$0.destinationID] ?? "—" },
+                                     receiveCount: track.isBus ? session.project.sources(of: track.id).count : 0)
+                            .equatable()
+                    }
+                    MasterStrip(session: session, midi: midi, density: density)
                 }
-                MasterStrip(session: session, midi: midi)
+                .padding(10)
+                .frame(height: geo.size.height)
             }
-            .padding(10)
+            .scrollIndicators(.visible)
         }
-        .scrollIndicators(.visible)
         .background(Theme.background)
-        .sheet(item: Binding(get: { pluginTarget.map(IdentifiedUUID.init) }, set: { pluginTarget = $0?.id })) { target in
-            PluginBrowser { plugin in
-                session.updateTrack(target.id) { $0.inserts.append(plugin.makeRef()) }
-                pluginTarget = nil
-            }
-        }
-        .sheet(item: Binding(get: { instrumentTarget.map(IdentifiedUUID.init) }, set: { instrumentTarget = $0?.id })) { target in
-            PluginBrowser(kind: .instruments) { plugin in
-                session.updateTrack(target.id) { $0.instrument = plugin.makeRef() }
-                instrumentTarget = nil
-            }
-        }
-        .sheet(item: $editingPlugin) { target in
-            PluginEditorView(session: session, target: target)
-        }
     }
 }
 
@@ -51,56 +58,219 @@ struct PluginEditorTarget: Identifiable {
     var id: UUID { plugin.id }
 }
 
-struct ChannelStrip: View {
+struct ChannelStrip: View, Equatable {
     @Bindable var session: Session
     let track: Track
+    let index: Int
     let midi: MIDIManager
-    var onChooseInstrument: () -> Void = {}
-    var onAddPlugin: () -> Void
-    var onOpenPlugin: (PluginRef) -> Void
+    var density: MixerDensity = .full
+    var reserveInstrumentRow = false
+    /// Nombres de las pistas destino de cada envío (en el orden de `track.sends`).
+    var sendNames: [String] = []
+    /// Pistas adheridas (si es una pista de envío).
+    var receiveCount = 0
+
+    /// Solo se redibuja el canal cuya pista cambió (mover un fader no redibuja todo el mezclador).
+    nonisolated static func == (lhs: ChannelStrip, rhs: ChannelStrip) -> Bool {
+        lhs.track == rhs.track && lhs.index == rhs.index && lhs.density == rhs.density
+            && lhs.reserveInstrumentRow == rhs.reserveInstrumentRow && lhs.sendNames == rhs.sendNames
+            && lhs.receiveCount == rhs.receiveCount
+    }
 
     private var isSelected: Bool { session.selectedTrackID == track.id }
 
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 8) {
             // Nombre
             VStack(spacing: 4) {
                 Capsule().fill(track.color.color).frame(height: 3)
                     .shadow(color: track.color.color.opacity(0.8), radius: 4)
-                Text(track.name)
-                    .font(.system(size: 11, weight: .bold, design: .rounded))
-                    .lineLimit(1)
-                    .foregroundStyle(Theme.textPrimary)
-            }
-
-            // Instrumento (pistas MIDI): primer slot, como el VSTi en REAPER
-            if track.isInstrument {
-                Button {
-                    if let ref = track.instrument { onOpenPlugin(ref) } else { onChooseInstrument() }
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "pianokeys").font(.system(size: 9, weight: .bold))
-                        Text(track.instrument?.name ?? "Elegir instrumento")
-                            .font(.system(size: 9.5, weight: .bold))
-                            .lineLimit(1)
-                        Spacer(minLength: 0)
+                HStack(spacing: 3) {
+                    if track.isBus {
+                        Image(systemName: "arrow.triangle.branch").font(.system(size: 8, weight: .bold))
+                            .foregroundStyle(track.color.color)
                     }
-                    .padding(.horizontal, 6)
-                    .frame(height: 22)
-                    .background(RoundedRectangle(cornerRadius: 5).fill(track.color.color.opacity(0.3)))
-                    .foregroundStyle(Theme.textPrimary)
+                    Text(track.name)
+                        .font(.system(size: 11, weight: .bold, design: .rounded))
+                        .lineLimit(1)
+                        .foregroundStyle(Theme.textPrimary)
                 }
-                .buttonStyle(.plain)
-                .contextMenu {
-                    Button("Cambiar instrumento…") { onChooseInstrument() }
-                    if let ref = track.instrument { Button("Abrir interfaz") { onOpenPlugin(ref) } }
+            }
+            .frame(height: 22)
+
+            // Instrumento (pistas MIDI): primer slot, como el VSTi en REAPER.
+            // Pista de envío: las pistas que recibe ("adheridas").
+            if track.isInstrument {
+                instrumentSlot
+            } else if track.isBus {
+                receiveSlot
+            } else if reserveInstrumentRow {
+                Color.clear.frame(height: 22)
+            }
+
+            if density == .compact {
+                compactInserts
+            } else {
+                insertList
+                sendList
+            }
+
+            if density == .full {
+                VStack(spacing: 6) {
+                    eqKnob("Agudos", value: \.highGain, tint: Theme.accent2)
+                    eqKnob("Medios", value: \.midGain, tint: Theme.accent)
+                    eqKnob("Graves", value: \.lowGain, tint: Color(red: 1, green: 0.6, blue: 0.4))
                 }
             }
 
-            // Inserts
+            if density != .compact {
+                Knob(value: Binding(get: { track.pan },
+                                    set: { v in session.updateTrack(track.id, undoable: false) { $0.pan = (v * 100).rounded() / 100 } }),
+                     range: -1...1, defaultValue: 0, label: formatPan(track.pan), tint: Theme.textSecondary,
+                     size: 30, format: formatPan, onBegin: { session.beginGesture() })
+            }
+
+            // Fader + medidor
+            TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !session.metersRunning)) { _ in
+                Fader(db: Binding(get: { track.volumeDB },
+                                  set: { v in session.updateTrack(track.id, undoable: false) { $0.volumeDB = v } }),
+                      meterLevel: session.audio.meters.read(track.id), tint: track.color.color,
+                      onBegin: { session.beginGesture() })
+            }
+            .frame(minHeight: 56, maxHeight: .infinity)
+
+            Text(formatDB(track.volumeDB))
+                .font(Theme.mono(10))
+                .foregroundStyle(Theme.textSecondary)
+                .frame(height: 12)
+
+            HStack(spacing: 3) {
+                PillToggle(label: "M", isOn: track.isMuted, tint: Theme.mute, size: 22) {
+                    session.updateTrack(track.id) { $0.isMuted.toggle() }
+                }
+                PillToggle(label: "S", isOn: track.isSolo, tint: Theme.solo, size: 22) {
+                    session.updateTrack(track.id) { $0.isSolo.toggle() }
+                }
+                PillToggle(label: "R", isOn: track.isArmed, tint: Theme.record, size: 22) {
+                    session.updateTrack(track.id) { $0.isArmed.toggle() }
+                }
+                .contextMenu { TrackInputMenu(session: session, track: track) }
+            }
+            // Escucharse con los plugins + entrada de grabación (línea fija para que los faders no salten).
+            HStack(spacing: 4) {
+                if !track.isInstrument && !track.isBus {
+                    MonitorButton(session: session, track: track, size: 20)
+                }
+                Text(track.isArmed ? (track.isInstrument ? "MIDI" : track.input.shortName) : " ")
+                    .font(.system(size: 9, weight: .bold, design: .rounded))
+                    .foregroundStyle(Theme.record)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .frame(height: 20)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 10)
+        .frame(width: 92)
+        .frame(maxHeight: .infinity)
+        .background(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(isSelected ? Theme.elevated : Theme.panel)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(isSelected ? track.color.color.opacity(0.5) : Theme.stroke, lineWidth: 1)
+        )
+        .contentShape(Rectangle())
+        .onTapGesture { session.selectedTrackID = track.id }
+        .contextMenu { midiLearnMenu }
+    }
+
+    private var instrumentSlot: some View {
+        Button {
+            if let ref = track.instrument { session.openPlugin(ref, trackID: track.id) } else { session.chooseInstrument(for: track.id) }
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "pianokeys").font(.system(size: 9, weight: .bold))
+                Text(track.instrument?.name ?? "Elegir instrumento")
+                    .font(.system(size: 9.5, weight: .bold))
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 6)
+            .frame(height: 22)
+            .background(RoundedRectangle(cornerRadius: 5).fill(track.color.color.opacity(0.3)))
+            .foregroundStyle(Theme.textPrimary)
+        }
+        .buttonStyle(.plain)
+        .help("Abrir el instrumento (clic derecho para cambiarlo)")
+        .contextMenu {
+            Button("Cambiar instrumento…") { session.chooseInstrument(for: track.id) }
+            if let ref = track.instrument { Button("Abrir interfaz") { session.openPlugin(ref, trackID: track.id) } }
+        }
+    }
+
+    /// Pista de envío: botón con las pistas adheridas (tildar o destildar).
+    private var receiveSlot: some View {
+        Menu {
+            ReceiveFromMenu(session: session, bus: track)
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "arrow.triangle.merge").font(.system(size: 9, weight: .bold))
+                Text(receiveCount == 0 ? "Adherir pistas" : "Recibe \(receiveCount)")
+                    .font(.system(size: 9.5, weight: .bold))
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 6)
+            .frame(height: 22)
+            .background(RoundedRectangle(cornerRadius: 5).fill(track.color.color.opacity(0.3)))
+            .foregroundStyle(Theme.textPrimary)
+            .contentShape(Rectangle())
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .help("Pistas que se envían a esta pista (como los envíos de REAPER)")
+    }
+
+    /// Envíos de la pista: nivel arrastrable y menú para agregar.
+    private var sendList: some View {
+        ScrollView(.vertical) {
+            VStack(spacing: 3) {
+                ForEach(Array(track.sends.enumerated()), id: \.element.id) { i, send in
+                    SendRow(session: session, sourceID: track.id, send: send,
+                            name: i < sendNames.count ? sendNames[i] : "—", tint: track.color.color)
+                }
+                Menu {
+                    SendTargetsMenu(session: session, track: track)
+                } label: {
+                    HStack(spacing: 3) {
+                        Image(systemName: "arrow.triangle.branch").font(.system(size: 8, weight: .bold))
+                        Text("Envío").font(.system(size: 9, weight: .bold))
+                    }
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 18)
+                    .background(RoundedRectangle(cornerRadius: 5).strokeBorder(Theme.stroke, style: StrokeStyle(lineWidth: 1, dash: [3, 3])))
+                    .foregroundStyle(Theme.textTertiary)
+                    .contentShape(Rectangle())
+                }
+                .menuStyle(.button)
+                .buttonStyle(.plain)
+                .menuIndicator(.hidden)
+                .help("Enviar a una pista de envío (reverb, delay…)")
+            }
+        }
+        .scrollIndicators(.never)
+        .frame(height: density == .full ? 48 : 46)
+    }
+
+    /// Lista de inserts con altura fija (si hay más, se desplaza) para que los faders queden alineados.
+    private var insertList: some View {
+        ScrollView(.vertical) {
             VStack(spacing: 3) {
                 ForEach(track.inserts) { ref in
-                    Button { onOpenPlugin(ref) } label: {
+                    Button { session.openPlugin(ref, trackID: track.id) } label: {
                         HStack(spacing: 4) {
                             Circle()
                                 .fill(ref.isBypassed ? Theme.textTertiary : Theme.accent2)
@@ -117,17 +287,12 @@ struct ChannelStrip: View {
                     }
                     .buttonStyle(.plain)
                     .contextMenu {
-                        Button(ref.isBypassed ? "Activar" : "Bypass") {
-                            session.updateTrack(track.id) { t in
-                                if let i = t.inserts.firstIndex(where: { $0.id == ref.id }) { t.inserts[i].isBypassed.toggle() }
-                            }
-                        }
-                        Button("Quitar", role: .destructive) {
-                            session.updateTrack(track.id) { t in t.inserts.removeAll { $0.id == ref.id } }
-                        }
+                        Button("Abrir interfaz") { session.openPlugin(ref, trackID: track.id) }
+                        Button(ref.isBypassed ? "Activar" : "Bypass") { session.toggleBypass(ref.id, trackID: track.id) }
+                        Button("Quitar", role: .destructive) { session.removeInsert(ref.id, trackID: track.id) }
                     }
                 }
-                Button(action: onAddPlugin) {
+                Button { session.chooseInsert(for: track.id) } label: {
                     Image(systemName: "plus")
                         .font(.system(size: 10, weight: .bold))
                         .frame(maxWidth: .infinity)
@@ -138,90 +303,56 @@ struct ChannelStrip: View {
                 .buttonStyle(.plain)
                 .help("Agregar plugin (AU)")
             }
-            .frame(minHeight: 50, alignment: .top)
-
-            // EQ
-            VStack(spacing: 6) {
-                eqKnob("Agudos", value: \.highGain, tint: Theme.accent2)
-                eqKnob("Medios", value: \.midGain, tint: Theme.accent)
-                eqKnob("Graves", value: \.lowGain, tint: Color(red: 1, green: 0.6, blue: 0.4))
-            }
-
-            Knob(value: Binding(get: { track.pan },
-                                set: { v in session.updateTrack(track.id, undoable: false) { $0.pan = (v * 100).rounded() / 100 } }),
-                 range: -1...1, defaultValue: 0, label: formatPan(track.pan), tint: Theme.textSecondary,
-                 size: 30, format: formatPan, onBegin: { session.beginGesture() })
-
-            // Fader + medidor
-            TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !(session.isPlaying || session.isRecording))) { _ in
-                Fader(db: Binding(get: { track.volumeDB },
-                                  set: { v in session.updateTrack(track.id, undoable: false) { $0.volumeDB = v } }),
-                      meterLevel: session.audio.meters.read(track.id), tint: track.color.color,
-                      onBegin: { session.beginGesture() })
-            }
-            .frame(minHeight: 140, maxHeight: .infinity)
-
-            Text(formatDB(track.volumeDB))
-                .font(Theme.mono(10))
-                .foregroundStyle(Theme.textSecondary)
-
-            HStack(spacing: 3) {
-                PillToggle(label: "M", isOn: track.isMuted, tint: Theme.mute, size: 22) {
-                    session.updateTrack(track.id) { $0.isMuted.toggle() }
-                }
-                PillToggle(label: "S", isOn: track.isSolo, tint: Theme.solo, size: 22) {
-                    session.updateTrack(track.id) { $0.isSolo.toggle() }
-                }
-                PillToggle(label: "R", isOn: track.isArmed, tint: Theme.record, size: 22) {
-                    session.updateTrack(track.id) { $0.isArmed.toggle() }
-                }
-                .contextMenu { TrackInputMenu(session: session, track: track) }
-            }
-            if track.isArmed {
-                Text(track.input.displayName)
-                    .font(.system(size: 9, weight: .bold, design: .rounded))
-                    .foregroundStyle(Theme.record)
-                    .lineLimit(1)
-            }
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 10)
-        .frame(width: 92)
-        .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(isSelected ? Theme.elevated : Theme.panel)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(isSelected ? track.color.color.opacity(0.5) : Theme.stroke, lineWidth: 1)
-        )
-        .contentShape(Rectangle())
-        .onTapGesture { session.selectedTrackID = track.id }
-        .contextMenu { midiLearnMenu }
+        .scrollIndicators(.never)
+        .frame(height: density == .full ? 89 : 66)
+    }
+
+    /// Mezclador bajo: los plugins de la pista en un solo botón con menú.
+    private var compactInserts: some View {
+        Menu {
+            PluginMenuItems(session: session, track: track)
+            Menu("Envíos (\(track.sends.count))") { SendTargetsMenu(session: session, track: track) }
+        } label: {
+            HStack(spacing: 4) {
+                Circle()
+                    .fill(track.inserts.contains { !$0.isBypassed } ? Theme.accent2 : Theme.textTertiary)
+                    .frame(width: 5, height: 5)
+                Text(track.inserts.isEmpty ? "FX +" : "FX \(track.inserts.count)")
+                    .font(.system(size: 9.5, weight: .bold))
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 6)
+            .frame(height: 22)
+            .background(RoundedRectangle(cornerRadius: 5).fill(Color.white.opacity(0.06)))
+            .foregroundStyle(Theme.textPrimary)
+            .contentShape(Rectangle())
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .help("Plugins de la pista")
     }
 
     /// "Aprender MIDI" (Learn en REAPER): el próximo control que muevas queda asignado.
     @ViewBuilder private var midiLearnMenu: some View {
-        if let index = session.project.trackIndex(track.id) {
-            Section("Aprender MIDI") {
-                ForEach([MIDITarget.trackVolume(index), .trackPan(index), .trackMute(index), .trackSolo(index), .trackArm(index)], id: \.self) { target in
-                    Button {
-                        midi.learning = target
-                    } label: {
-                        if let m = midi.mapping(for: target) {
-                            Text("\(target.displayName) — \(m.sourceLabel)")
-                        } else {
-                            Text(target.displayName)
-                        }
+        let targets = [MIDITarget.trackVolume(index), .trackPan(index), .trackMute(index), .trackSolo(index), .trackArm(index)]
+        Section("Aprender MIDI") {
+            ForEach(targets, id: \.self) { target in
+                Button {
+                    midi.learning = target
+                } label: {
+                    if let m = midi.mapping(for: target) {
+                        Text("\(target.displayName) — \(m.sourceLabel)")
+                    } else {
+                        Text(target.displayName)
                     }
                 }
             }
-            Section {
-                Button("Quitar asignaciones MIDI de esta pista") {
-                    for t in [MIDITarget.trackVolume(index), .trackPan(index), .trackMute(index), .trackSolo(index), .trackArm(index)] {
-                        midi.clearMapping(for: t)
-                    }
-                }
+        }
+        Section {
+            Button("Quitar asignaciones MIDI de esta pista") {
+                for t in targets { midi.clearMapping(for: t) }
             }
         }
     }
@@ -234,28 +365,58 @@ struct ChannelStrip: View {
     }
 }
 
+/// Entradas de menú para abrir, agregar, desactivar o quitar los plugins de una pista.
+struct PluginMenuItems: View {
+    let session: Session
+    let track: Track
+
+    var body: some View {
+        if track.isInstrument {
+            Section("Instrumento") {
+                if let ref = track.instrument {
+                    Button { session.openPlugin(ref, trackID: track.id) } label: { Label(ref.name, systemImage: "pianokeys") }
+                }
+                Button("Cambiar instrumento…") { session.chooseInstrument(for: track.id) }
+            }
+        }
+        Section("Efectos") {
+            ForEach(track.inserts) { ref in
+                Menu(ref.isBypassed ? "\(ref.name) (bypass)" : ref.name) {
+                    Button("Abrir interfaz") { session.openPlugin(ref, trackID: track.id) }
+                    Button(ref.isBypassed ? "Activar" : "Bypass") { session.toggleBypass(ref.id, trackID: track.id) }
+                    Button("Quitar", role: .destructive) { session.removeInsert(ref.id, trackID: track.id) }
+                }
+            }
+            Button { session.chooseInsert(for: track.id) } label: { Label("Agregar plugin…", systemImage: "plus") }
+        }
+    }
+}
+
 struct MasterStrip: View {
     @Bindable var session: Session
     var midi: MIDIManager?
+    var density: MixerDensity = .full
 
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 8) {
             VStack(spacing: 4) {
                 Capsule().fill(Theme.accentGradient).frame(height: 3)
                 Text("Master")
                     .font(.system(size: 11, weight: .heavy, design: .rounded))
             }
-            Spacer(minLength: 0)
-            TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !(session.isPlaying || session.isRecording))) { _ in
+            .frame(height: 22)
+            masterInserts
+            TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !session.metersRunning)) { _ in
                 Fader(db: Binding(get: { session.project.masterVolumeDB },
                                   set: { v in session.edit(undoable: false) { $0.masterVolumeDB = v } }),
                       meterLevel: session.audio.meters.read(MeterBank.masterID), tint: Theme.accent,
                       onBegin: { session.beginGesture() })
             }
-            .frame(minHeight: 140, maxHeight: .infinity)
+            .frame(minHeight: 56, maxHeight: .infinity)
             Text(formatDB(session.project.masterVolumeDB))
                 .font(Theme.mono(10))
                 .foregroundStyle(Theme.textSecondary)
+                .frame(height: 12)
             if session.isRecording {
                 TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { _ in
                     VStack(spacing: 2) {
@@ -267,6 +428,7 @@ struct MasterStrip: View {
         }
         .padding(10)
         .frame(width: 92)
+        .frame(maxHeight: .infinity)
         .background(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .fill(LinearGradient(colors: [Theme.elevated, Theme.panel], startPoint: .top, endPoint: .bottom))
@@ -280,6 +442,219 @@ struct MasterStrip: View {
                 Button("Aprender MIDI: volumen master") { midi.learning = .masterVolume }
             }
         }
+    }
+}
+
+extension MasterStrip {
+    /// Plugins del master (limitador, EQ general…): en orden, de la mezcla al fader master.
+    @ViewBuilder var masterInserts: some View {
+        let inserts = session.project.masterInserts
+        ScrollView(.vertical) {
+            VStack(spacing: 3) {
+                ForEach(inserts) { ref in
+                    Button { session.openPlugin(ref, trackID: Session.masterID) } label: {
+                        HStack(spacing: 4) {
+                            Circle()
+                                .fill(ref.isBypassed ? Theme.textTertiary : Theme.accent2)
+                                .frame(width: 5, height: 5)
+                            Text(ref.name)
+                                .font(.system(size: 9.5, weight: .semibold))
+                                .lineLimit(1)
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.horizontal, 6)
+                        .frame(height: 20)
+                        .background(RoundedRectangle(cornerRadius: 5).fill(Color.white.opacity(0.06)))
+                        .foregroundStyle(ref.isBypassed ? Theme.textTertiary : Theme.textPrimary)
+                    }
+                    .buttonStyle(.plain)
+                    .contextMenu {
+                        Button("Abrir interfaz") { session.openPlugin(ref, trackID: Session.masterID) }
+                        Button(ref.isBypassed ? "Activar" : "Bypass") { session.toggleBypass(ref.id, trackID: Session.masterID) }
+                        Button("Quitar", role: .destructive) { session.removeInsert(ref.id, trackID: Session.masterID) }
+                    }
+                }
+                Button { session.chooseMasterInsert() } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 10, weight: .bold))
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 20)
+                        .background(RoundedRectangle(cornerRadius: 5).strokeBorder(Theme.accent.opacity(0.4), style: StrokeStyle(lineWidth: 1, dash: [3, 3])))
+                        .foregroundStyle(Theme.accent)
+                }
+                .buttonStyle(.plain)
+                .help("Agregar plugin al master (limitador, EQ, reverb general…)")
+            }
+        }
+        .scrollIndicators(.never)
+        .frame(height: density == .compact ? 46 : 89)
+    }
+}
+
+/// Auriculares: escucharte con los plugins de la pista (amplificador de guitarra, rack de voz…) mientras tocas o cantas.
+/// Un clic arma la pista y enciende el monitoreo; clic derecho para elegir el modo.
+struct MonitorButton: View {
+    let session: Session
+    let track: Track
+    var size: CGFloat = 22
+
+    private var isOn: Bool { track.isArmed && track.monitor != .off }
+
+    var body: some View {
+        Button { session.toggleMonitoring(track.id) } label: {
+            Image(systemName: "headphones")
+                .font(.system(size: size * 0.5, weight: .bold))
+                .frame(width: size, height: size)
+                .foregroundStyle(isOn ? Color.black.opacity(0.85) : Theme.textSecondary)
+                .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(isOn ? Theme.accent2 : Color.white.opacity(0.06)))
+                .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(isOn ? Color.clear : Theme.stroke, lineWidth: 1))
+                .shadow(color: isOn ? Theme.accent2.opacity(0.55) : .clear, radius: 6)
+        }
+        .buttonStyle(.plain)
+        .contentShape(Rectangle())
+        .help(isOn
+              ? "Te estás escuchando con los plugins de la pista (\(track.monitor.displayName), \(track.input.displayName)). Usa auriculares para que no acople."
+              : "Escucharte con los plugins de esta pista mientras tocas o cantas (arma la pista)")
+        .contextMenu {
+            Section("Escuchar la entrada") {
+                ForEach(MonitorMode.allCases, id: \.self) { mode in
+                    Button {
+                        session.updateTrack(track.id) { t in
+                            t.monitor = mode
+                            if mode != .off { t.isArmed = true }
+                        }
+                    } label: {
+                        if track.monitor == mode { Label(mode.displayName, systemImage: "checkmark") } else { Text(mode.displayName) }
+                    }
+                }
+            }
+            Menu("Entrada") { TrackInputMenu(session: session, track: track) }
+        }
+    }
+}
+
+/// Un envío en el canal del mezclador: nombre del destino y nivel (arrastrar; doble clic = 0 dB).
+struct SendRow: View {
+    let session: Session
+    let sourceID: UUID
+    let send: TrackSend
+    let name: String
+    let tint: Color
+    @State private var dragStart: Double?
+
+    var body: some View {
+        HStack(spacing: 3) {
+            Image(systemName: send.isPreFader ? "arrow.turn.down.right" : "arrow.right")
+                .font(.system(size: 7, weight: .heavy))
+                .foregroundStyle(Theme.textTertiary)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 2) {
+                    Text(name).font(.system(size: 8.5, weight: .semibold)).lineLimit(1)
+                    Spacer(minLength: 0)
+                    Text(formatDB(send.volumeDB)).font(Theme.mono(7.5)).foregroundStyle(Theme.textTertiary)
+                }
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color.black.opacity(0.45))
+                        Capsule().fill(tint).frame(width: geo.size.width * Fader.position(for: send.volumeDB))
+                    }
+                }
+                .frame(height: 3)
+            }
+        }
+        .padding(.horizontal, 4)
+        .frame(height: 24)
+        .background(RoundedRectangle(cornerRadius: 5).fill(Color.white.opacity(0.05)))
+        .foregroundStyle(Theme.textPrimary)
+        .opacity(send.isMuted ? 0.45 : 1)
+        .contentShape(Rectangle())
+        .gesture(
+            DragGesture(minimumDistance: 1)
+                .onChanged { g in
+                    if dragStart == nil {
+                        dragStart = Fader.position(for: send.volumeDB)
+                        session.beginGesture()
+                    }
+                    let position = (dragStart ?? 0) + Double(g.translation.width) / 70
+                    session.updateSend(send.id, undoable: false) { $0.volumeDB = (Fader.db(for: position) * 10).rounded() / 10 }
+                }
+                .onEnded { _ in dragStart = nil }
+        )
+        .onTapGesture(count: 2) { session.updateSend(send.id) { $0.volumeDB = 0 } }
+        .help("Envío a \(name): \(formatDB(send.volumeDB)) dB · \(send.isPreFader ? "antes" : "después") del fader. Arrastra para el nivel; doble clic = 0 dB.")
+        .contextMenu { SendOptions(session: session, sourceID: sourceID, send: send) }
+    }
+}
+
+/// Opciones de un envío: antes/después del fader, silenciar, quitar.
+struct SendOptions: View {
+    let session: Session
+    let sourceID: UUID
+    let send: TrackSend
+
+    var body: some View {
+        Button(send.isPreFader ? "Después del fader" : "Antes del fader (no sigue al volumen de la pista)") {
+            session.updateSend(send.id) { $0.isPreFader.toggle() }
+        }
+        Button(send.isMuted ? "Activar envío" : "Silenciar envío") { session.updateSend(send.id) { $0.isMuted.toggle() } }
+        Button("Nivel 0 dB") { session.updateSend(send.id) { $0.volumeDB = 0 } }
+        Divider()
+        Button("Ir a la pista de envío") { session.selectedTrackID = send.destinationID }
+        Button("Quitar envío", role: .destructive) { session.toggleSend(from: sourceID, to: send.destinationID) }
+    }
+}
+
+/// Menú "Enviar a…": pistas de envío primero, después las demás; tildar = enviar.
+struct SendTargetsMenu: View {
+    let session: Session
+    let track: Track
+
+    var body: some View {
+        let project = session.project
+        let buses = project.tracks.filter { $0.id != track.id && $0.isBus }
+        let others = project.tracks.filter { $0.id != track.id && !$0.isBus }
+        Section("Enviar a") {
+            if buses.isEmpty {
+                Text("Todavía no hay pistas de envío")
+            }
+            ForEach(buses) { destination in row(destination) }
+            if !others.isEmpty {
+                Menu("Otras pistas") {
+                    ForEach(others) { destination in row(destination) }
+                }
+            }
+        }
+        Button { session.createSendTrack(from: track.id) } label: {
+            Label("Nueva pista de envío…", systemImage: "plus")
+        }
+    }
+
+    @ViewBuilder private func row(_ destination: Track) -> some View {
+        let has = track.sends.contains { $0.destinationID == destination.id }
+        Button { session.toggleSend(from: track.id, to: destination.id) } label: {
+            if has { Label(destination.name, systemImage: "checkmark") } else { Text(destination.name) }
+        }
+        .disabled(!has && !session.project.canAddSend(from: track.id, to: destination.id))
+    }
+}
+
+/// Menú "Recibe de": tildar las pistas que se adhieren a esta pista de envío.
+struct ReceiveFromMenu: View {
+    let session: Session
+    let bus: Track
+
+    var body: some View {
+        let project = session.project
+        Section("Pistas adheridas a \(bus.name)") {
+            ForEach(project.tracks.filter { $0.id != bus.id }) { source in
+                let has = source.sends.contains { $0.destinationID == bus.id }
+                Button { session.toggleSend(from: source.id, to: bus.id) } label: {
+                    if has { Label(source.name, systemImage: "checkmark") } else { Text(source.name) }
+                }
+                .disabled(!has && !project.canAddSend(from: source.id, to: bus.id))
+            }
+        }
+        Button("Adherir todas") { session.adhereAllTracks(to: bus.id) }
     }
 }
 
@@ -311,8 +686,22 @@ struct PluginBrowser: View {
                     }
                 }
                 let others = filtered.filter { !$0.isWorshipSounds }
-                Section(kind == .instruments ? "Instrumentos (AU)" : "Audio Units") {
+                Section(kind == .instruments ? "Instrumentos (AU y VST3)" : "Efectos (AU y VST3)") {
                     ForEach(others) { row($0) }
+                    if !loaded {
+                        HStack(spacing: 8) {
+                            ProgressView().controlSize(.small)
+                            Text("Buscando plugins…").foregroundStyle(.secondary)
+                        }
+                    }
+                    #if os(macOS)
+                    if VST3Catalog.shared.isScanning {
+                        HStack(spacing: 8) {
+                            ProgressView().controlSize(.small)
+                            Text("Buscando plugins VST3… (la primera vez tarda un poco)").foregroundStyle(.secondary)
+                        }
+                    }
+                    #endif
                     if loaded && others.isEmpty {
                         Text(kind == .instruments ? "No se encontraron instrumentos." : "No se encontraron plugins de efecto.")
                             .foregroundStyle(.secondary)
@@ -329,9 +718,22 @@ struct PluginBrowser: View {
         }
         .macSheetFrame(width: 420, height: 480)
         .task {
-            plugins = kind == .instruments ? PluginCatalog.availableInstruments() : PluginCatalog.availableEffects()
+            // Lo ya escaneado aparece al instante; la lista se actualiza en segundo plano.
+            let instruments = kind == .instruments
+            if let cached = PluginCatalog.cached(instruments: instruments) {
+                plugins = cached
+                loaded = true
+            }
+            plugins = await PluginCatalog.load(instruments: instruments)
             loaded = true
         }
+        #if os(macOS)
+        // Al terminar de escanear los VST3, la lista se completa sola.
+        .onChange(of: VST3Catalog.shared.isScanning) { _, scanning in
+            guard !scanning else { return }
+            Task { plugins = await PluginCatalog.load(instruments: kind == .instruments) }
+        }
+        #endif
     }
 
     private func row(_ plugin: AvailablePlugin) -> some View {
@@ -345,6 +747,12 @@ struct PluginBrowser: View {
                     Text(plugin.manufacturerName).font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
+                Text(plugin.format.rawValue)
+                    .font(.system(size: 9, weight: .heavy, design: .rounded))
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 2)
+                    .background(Capsule().fill(plugin.format == .vst3 ? Theme.accent2.opacity(0.2) : Color.white.opacity(0.08)))
+                    .foregroundStyle(plugin.format == .vst3 ? Theme.accent2 : .secondary)
             }
             .contentShape(Rectangle())
         }
@@ -352,8 +760,9 @@ struct PluginBrowser: View {
     }
 }
 
-// MARK: - Editor de plugin (interfaz nativa del AU)
+// MARK: - Editor de plugin en hoja (iPhone/iPad). En Mac cada plugin abre su ventana: ver PluginWindow.swift.
 
+#if os(iOS)
 struct PluginEditorView: View {
     let session: Session
     let target: PluginEditorTarget
@@ -402,13 +811,6 @@ struct PluginEditorView: View {
     }
 }
 
-#if os(macOS)
-struct PluginViewHost: NSViewControllerRepresentable {
-    let controller: NSViewController
-    func makeNSViewController(context: Context) -> NSViewController { controller }
-    func updateNSViewController(_ nsViewController: NSViewController, context: Context) {}
-}
-#else
 struct PluginViewHost: UIViewControllerRepresentable {
     let controller: UIViewController
     func makeUIViewController(context: Context) -> UIViewController { controller }

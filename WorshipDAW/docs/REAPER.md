@@ -24,11 +24,13 @@ Estado: ✅ hecho · 🟡 parcial · ⏳ pendiente
 | Volumen, paneo, Mute, Solo, armar (R). | Igual en la cabecera y en el mezclador. | ✅ |
 | Clic derecho en el botón de armar: elegir entrada (mono, estéreo, ninguna). | Igual. | ✅ |
 | Grabación multipista: cada pista armada graba su entrada al mismo tiempo. | Igual (se graba la interfaz completa y cada pista toma sus canales). | ✅ |
-| Monitoreo de entrada (escucharte con efectos mientras grabas): apagado / encendido / automático estilo cinta. | Igual, en el menú del botón R. La entrada pasa por el EQ, los plugins y el fader de la pista. | ✅ |
+| Monitoreo de entrada (escucharte con efectos mientras grabas): apagado / encendido / automático estilo cinta. | Botón de auriculares 🎧 en cada pista y en el mezclador: un clic arma la pista y te escuchas a través de su EQ, sus plugins (amplificador de guitarra, rack de voz…) y sus envíos, también mientras suena la canción. Clic derecho para el modo. | ✅ |
 | Compensación de latencia de grabación (latencia del driver + ajuste manual). | Igual, en Preferencias › Audio › Grabación. | ✅ |
 | Cuenta previa antes de grabar. | 0, 1 o 2 compases; la cuenta no queda en la toma. | ✅ |
 | Botón FX: cadena de plugins por pista. | Inserts por pista en el mezclador. | ✅ |
-| Carpetas (folder tracks), sends/receives, buses. | — | ⏳ |
+| Sends/receives y buses. | Pista de envío (bus) con sus efectos; "Recibe de" para adherir pistas; cada envío con nivel, antes/después del fader y silencio. El solo conserva la reverb de la pista en solo; no se pueden armar circuitos. | ✅ |
+| FX en el master. | Plugins del master (mezcla → plugins → fader master → salida), con "+" en el canal Master. | ✅ |
+| Carpetas (folder tracks). | — | ⏳ |
 | Envolventes / automatización (volumen, paneo, parámetros de plugins). | — | ⏳ |
 | ⌘T = insertar pista. | Igual. | ✅ |
 
@@ -86,26 +88,43 @@ y tamaño de buffer, y ves la latencia resultante. Lo mismo aquí:
 - ✅ Tocar en vivo: el teclado suena en las pistas de instrumento armadas (o en la seleccionada si no hay ninguna armada),
   directo desde el hilo de CoreMIDI para mínima latencia. Notas, sustain, pitch bend y CC pasan al instrumento.
 - ✅ Grabar MIDI (⌘R) en las pistas de instrumento armadas, compensando la latencia de salida, y reproducirlo
-  sincronizado con el audio; también se incluye al renderizar.
-- ✅ Editor MIDI (piano roll): doble clic en un ítem MIDI. Teclado con escucha previa, lápiz para dibujar,
+  sincronizado con el audio; también se incluye al renderizar. Mientras grabas, la toma se dibuja en vivo
+  (región roja con las notas que vas tocando), como en REAPER.
+- ✅ Editor MIDI (piano roll) en su propia ventana: doble clic en un ítem MIDI. Se puede mover, agrandar,
+  minimizar o cerrar y seguir editando el audio. Teclado con escucha previa, lápiz para dibujar,
   selección por rectángulo, mover / alargar notas con la grilla, doble clic en una nota la borra, carril de velocidad.
 - ✅ Cuantizar (Q) a 1, 1/2, 1/4, 1/8, 1/16, 1/32 y tresillos, con intensidad (25–100 %) y opción de duración.
-  Transponer (↑/↓, ⇧ = octava), mover con ←/→, legato, duplicar (⌘D), seleccionar todo (⌘A).
+  Transponer (↑/↓, ⇧ = octava, o los botones −8va / −1 / +1 / +8va), mover con ←/→, legato, duplicar (⌘D),
+  seleccionar todo (⌘A). Sin notas seleccionadas, cuantizar, transponer y mover se aplican a todo el ítem.
+- ✅ Exportar MIDI (.mid, con tempo y compás): botón en el editor, clic derecho en el ítem o en la pista, ⌥⌘E.
+- ✅ Importar MIDI: ⌘I o arrastrar un .mid a una pista de instrumento (o a una zona vacía para crear una pista).
+  Se acomoda al tempo del proyecto.
+- ✅ Alargar o acortar un ítem MIDI arrastrando su borde derecho.
+- ✅ En el editor MIDI, clic o arrastre en la regla (o clic en un espacio vacío) coloca el cursor de edición;
+  Play / Espacio arranca desde ahí y al detener vuelve al cursor. Ajusta a la grilla; con ⇧, libre.
 - ✅ Doble clic en una zona vacía de una pista de instrumento crea un ítem MIDI de 4 compases para dibujar.
 - ⏳ Controladores continuos (CC, pitch bend) en el editor, escalas y acordes, humanizar.
 
 ## 4. Plugins: que tus plugins abran igual que en REAPER
 
-REAPER carga VST, VST3, AU y CLAP. Worship DAW usa **Audio Units**, el formato nativo de Apple:
+REAPER carga VST, VST3, AU y CLAP. Worship DAW carga **Audio Units** (el formato de Apple) y, en Mac, **VST3**:
 
 | Plataforma | Formato | Tus plugins Worship Sounds |
 |---|---|---|
-| Mac | AU v2 y AUv3 | ✅ Ya funcionan: los instaladores incluyen AU. Aparecen primero en la lista y abren con su propia interfaz. |
+| Mac | AU v2, AUv3 y VST3 | ✅ Ya funcionan: los instaladores incluyen AU y VST3. Aparecen primero en la lista y abren con su propia interfaz. |
 | iPhone/iPad | Solo AUv3 (extensión de app) | Hay que compilar la versión AUv3 para iOS. JUCE la genera activando el formato "AUv3" en el proyecto. |
 
 - El estado de cada plugin (presets, perillas) se guarda dentro del proyecto, como en REAPER.
-- ⏳ VST3 en Mac: requiere integrar el SDK de Steinberg (C++). Tus plugins ya traen AU, así que no
-  hace falta para ellos; se necesitaría para plugins de terceros que solo existen en VST3.
+- ✅ VST3 en Mac (SDK de Steinberg 3.8.1, licencia MIT, en `ThirdParty/vst3sdk`). Cada VST3 se presenta al motor de
+  audio como un Audio Unit, así que funciona igual: efectos e instrumentos, MIDI en vivo y grabado, tempo y compás
+  para los plugins sincronizados, controles MIDI (CC, pitch bend) según el propio plugin, estado guardado en el
+  proyecto, exportación y su ventana. En la lista de plugins cada uno muestra si es AU o VST3.
+- ✅ Los VST3 se escanean en un proceso aparte (si uno se cierra al cargar, el DAW sigue) y queda una caché; solo
+  se vuelven a revisar los que cambian. Preferencias › Plugins muestra cuántos hay, los que no cargaron y
+  "Volver a buscar".
+- ✅ Plugins protegidos con iLok/PACE (soothe2, spiff, VocAlign…): la app tiene los permisos que necesitan para
+  descifrar su código al cargarse (sin ellos macOS cerraba el DAW, también con sus versiones AU).
+- ⏳ CLAP y VST2.
 
 ## 5. Próximas fases sugeridas
 

@@ -50,27 +50,32 @@ struct PianoRollView: View {
     static let velocityH: CGFloat = 86
     static let rulerH: CGFloat = 22
 
-    @State private var selection: Set<UUID> = []
-    @State private var tool: Tool
-    @State private var grid: MIDIGrid = .sixteenth
-    @State private var strength: Double = 1
-    @State private var quantizeLengths = false
-    @State private var pps: Double = 140
+    /// Selección, herramienta, grilla y zoom viven en `state` para que el teclado y los menús de la ventana
+    /// del editor actúen sobre ellos aunque el foco no esté en la grilla.
+    @State private var state: PianoRollState
+    private var selection: Set<UUID> {
+        get { state.selection }
+        nonmutating set { state.selection = newValue }
+    }
+    private var tool: Tool { state.tool }
+    private var grid: MIDIGrid { state.grid }
+    private var pps: Double { state.pps }
     @State private var visibleRect: CGRect = .zero
     @State private var scrollPosition: ScrollPosition
+    /// Tamaño visible de la grilla: el contenido nunca es más angosto (si no, la grilla se centra y se corre de la regla).
+    @State private var viewportSize: CGSize = .zero
+    @State private var didScrollToNotes = false
     @State private var action: DragAction?
     @State private var lastTap: (id: UUID, time: Date)?
+    /// Último clic en un espacio vacío (para reconocer el doble clic que crea una nota).
+    @State private var lastEmptyTap: (point: CGPoint, time: Date)?
     @State private var velocityDragging = false
     @FocusState private var focused: Bool
 
-    init(session: Session, clipID: UUID) {
+    init(session: Session, clipID: UUID, state: PianoRollState? = nil) {
         _session = Bindable(wrappedValue: session)
         self.clipID = clipID
-        #if os(iOS)
-        _tool = State(initialValue: .hand)
-        #else
-        _tool = State(initialValue: .select)
-        #endif
+        _state = State(initialValue: state ?? PianoRollState(session: session, clipID: clipID))
         // Centrar verticalmente en las notas del ítem (o en Do4).
         let center = session.midiClip(clipID).map { ($0.clip.pitchRange.lowerBound + $0.clip.pitchRange.upperBound) / 2 } ?? 60
         let y = max(0, CGFloat(127 - center) * Self.rowH - 220)
@@ -78,7 +83,7 @@ struct PianoRollView: View {
     }
 
     private var located: (track: Track, clip: MIDIClip)? { session.midiClip(clipID) }
-    private var gridSeconds: TimeInterval { grid.seconds(in: session.project.timeline) }
+    private var gridSeconds: TimeInterval { state.gridSeconds }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -87,115 +92,163 @@ struct PianoRollView: View {
                 editor(located)
             } else {
                 ContentUnavailableView("El ítem MIDI ya no existe", systemImage: "pianokeys")
-                Button("Cerrar") { dismiss() }.padding()
+                Button("Cerrar") { closeEditor() }.padding()
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(Theme.background)
         .preferredColorScheme(.dark)
-        .macSheetFrame(width: 1100, height: 700)
+        #if os(macOS)
+        .frame(minWidth: 760, minHeight: 420)
+        #else
         .focusable()
         .focusEffectDisabled()
         .focused($focused)
         .onAppear { focused = true }
         .onKeyPress(phases: .down) { handleKey($0) }
+        #endif
+    }
+
+    private func closeEditor() {
+        session.closeMIDIEditor(clipID)
+        #if os(iOS)
+        dismiss()
+        #endif
     }
 
     // MARK: - Barra de herramientas
 
     private func toolbar(_ located: (track: Track, clip: MIDIClip)) -> some View {
-        HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 1) {
-                Text(located.clip.name).font(Theme.display(14, weight: .bold)).lineLimit(1)
-                Text("\(located.track.instrument?.name ?? located.track.name) · \(located.clip.notes.count) notas")
-                    .font(.system(size: 11)).foregroundStyle(Theme.textSecondary).lineLimit(1)
-            }
-            .frame(minWidth: 120, alignment: .leading)
+        VStack(spacing: 0) {
+            // Fila 1: ítem, herramientas, vista y transporte
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(located.clip.name).font(Theme.display(14, weight: .bold)).lineLimit(1)
+                    Text("\(located.track.instrument?.name ?? located.track.name) · \(located.clip.notes.count) notas")
+                        .font(.system(size: 11)).foregroundStyle(Theme.textSecondary).lineLimit(1)
+                }
+                .frame(minWidth: 110, maxWidth: 220, alignment: .leading)
 
-            Picker("Herramienta", selection: $tool) {
-                ForEach(Tool.allCases) { t in Label(t.label, systemImage: t.symbol).tag(t) }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
+                Picker("Herramienta", selection: $state.tool) {
+                    ForEach(Tool.allCases) { t in Label(t.label, systemImage: t.symbol).tag(t) }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+                .help("Seleccionar (S) o dibujar notas (D)")
 
-            Menu {
-                Picker("Grilla", selection: $grid) {
+                Picker("Grilla", selection: $state.grid) {
                     ForEach(MIDIGrid.allCases) { Text($0.rawValue).tag($0) }
                 }
-            } label: {
-                Label("Grilla \(grid.rawValue)", systemImage: "squareshape.split.3x3")
-            }
-            .fixedSize()
+                .fixedSize()
+                .help("Grilla para dibujar, mover y cuantizar")
 
-            Menu {
-                Button("Cuantizar (Q)") { quantize() }
-                Divider()
-                Picker("Intensidad", selection: $strength) {
+                Spacer(minLength: 0)
+
+                Button { state.zoom(by: 1 / 1.4) } label: { Image(systemName: "minus.magnifyingglass") }
+                    .buttonStyle(.borderless)
+                    .help("Alejar (−)")
+                Button { state.zoom(by: 1.4) } label: { Image(systemName: "plus.magnifyingglass") }
+                    .buttonStyle(.borderless)
+                    .help("Acercar (+)")
+                Button { state.togglePlayFromClip() } label: {
+                    Image(systemName: session.isPlaying ? "stop.fill" : "play.fill")
+                        .frame(width: 18)
+                }
+                .buttonStyle(.bordered)
+                .help("Reproducir desde el cursor (Espacio). Clic en la regla para colocarlo.")
+                Button { session.exportMIDI(clipID: clipID) } label: {
+                    Label("Exportar MIDI…", systemImage: "square.and.arrow.up")
+                }
+                .buttonStyle(.bordered)
+                .help("Guardar este ítem como archivo .mid")
+                Button(closeLabel) { closeEditor() }
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.cancelAction)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+
+            Rectangle().fill(Theme.stroke).frame(height: 1)
+
+            // Fila 2: edición, siempre a la vista
+            HStack(spacing: 8) {
+                Button { state.quantize() } label: { Label("Cuantizar", systemImage: "metronome") }
+                    .buttonStyle(.bordered)
+                    .help("Lleva las notas a la grilla (\(grid.rawValue)). Atajo: Q")
+                Picker("Intensidad", selection: $state.strength) {
                     Text("100 %").tag(1.0)
                     Text("75 %").tag(0.75)
                     Text("50 %").tag(0.5)
                     Text("25 %").tag(0.25)
                 }
-                Toggle("Cuantizar también la duración", isOn: $quantizeLengths)
-            } label: {
-                Label("Cuantizar", systemImage: "metronome")
-            } primaryAction: {
-                quantize()
-            }
-            .fixedSize()
-            .help("Cuantiza las notas seleccionadas (o todas) a la grilla. Atajo: Q")
+                .labelsHidden()
+                .fixedSize()
+                .help("Intensidad de la cuantización")
+                Toggle("Duración", isOn: $state.quantizeLengths)
+                    .toggleStyle(.button)
+                    .help("Cuantizar también el largo de las notas")
 
-            Menu {
-                Button("Subir un semitono (↑)") { transpose(1) }
-                Button("Bajar un semitono (↓)") { transpose(-1) }
-                Button("Subir una octava (⇧↑)") { transpose(12) }
-                Button("Bajar una octava (⇧↓)") { transpose(-12) }
-                Divider()
-                Button("Legato") { applyToTargets { c, ids in c.legato(ids) } }
-                Button("Duplicar notas (⌘D)") { duplicate() }
-                Divider()
-                Button("Seleccionar todas") { selection = Set(located.clip.notes.map(\.id)) }
-                Button("Quitar selección (Esc)") { selection.removeAll() }
-                Divider()
-                Button("Eliminar seleccionadas (⌫)", role: .destructive) { deleteSelected() }
-            } label: {
-                Label("Editar", systemImage: "slider.horizontal.3")
-            }
-            .fixedSize()
+                Divider().frame(height: 18)
 
-            Spacer(minLength: 0)
+                Text("Transponer").foregroundStyle(Theme.textSecondary)
+                HStack(spacing: 2) {
+                    transposeButton("−8va", -12, help: "Bajar una octava (⇧↓)")
+                    transposeButton("−1", -1, help: "Bajar un semitono (↓)")
+                    transposeButton("+1", 1, help: "Subir un semitono (↑)")
+                    transposeButton("+8va", 12, help: "Subir una octava (⇧↑)")
+                }
 
-            Button { pps = max(20, pps / 1.4) } label: { Image(systemName: "minus.magnifyingglass") }
-                .buttonStyle(.borderless)
-            Button { pps = min(1200, pps * 1.4) } label: { Image(systemName: "plus.magnifyingglass") }
-                .buttonStyle(.borderless)
-            Button {
-                if !session.isPlaying { session.seek(to: located.clip.start) }
-                session.togglePlay()
-            } label: {
-                Image(systemName: session.isPlaying ? "stop.fill" : "play.fill")
-                    .frame(width: 18)
+                Divider().frame(height: 18)
+
+                Button("Legato") { state.legato() }
+                    .buttonStyle(.bordered)
+                    .help("Alarga cada nota hasta la siguiente")
+                Button { state.duplicate() } label: { Image(systemName: "plus.square.on.square") }
+                    .buttonStyle(.bordered)
+                    .disabled(selection.isEmpty)
+                    .help("Duplicar notas seleccionadas (⌘D)")
+                Button(role: .destructive) { state.deleteSelected() } label: { Image(systemName: "trash") }
+                    .buttonStyle(.bordered)
+                    .disabled(selection.isEmpty)
+                    .help("Eliminar notas seleccionadas (⌫)")
+
+                Spacer(minLength: 0)
+
+                Text(selection.isEmpty ? "Sin selección: se aplica a todas las notas"
+                                       : "\(selection.count) seleccionada\(selection.count == 1 ? "" : "s")")
+                    .font(.system(size: 11))
+                    .foregroundStyle(Theme.textTertiary)
+                    .lineLimit(1)
             }
-            .buttonStyle(.bordered)
-            .help("Reproducir desde el inicio del ítem (Espacio)")
-            Button("Listo") {
-                session.editingMIDIClipID = nil
-                dismiss()
-            }
-            .buttonStyle(.borderedProminent)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
         }
         .font(.system(size: 12, weight: .medium))
-        .padding(.horizontal, 12)
-        .padding(.vertical, 9)
+        .controlSize(.small)
         .background(Theme.panel)
         .overlay(alignment: .bottom) { Rectangle().fill(Theme.stroke).frame(height: 1) }
+    }
+
+    private var closeLabel: String {
+        #if os(macOS)
+        "Cerrar"
+        #else
+        "Listo"
+        #endif
+    }
+
+    private func transposeButton(_ title: String, _ semitones: Int, help: String) -> some View {
+        Button(title) { state.transpose(semitones) }
+            .buttonStyle(.bordered)
+            .help(help)
     }
 
     // MARK: - Editor
 
     private func editor(_ located: (track: Track, clip: MIDIClip)) -> some View {
         let clip = located.clip
-        let contentWidth = CGFloat((clip.duration + session.project.timeline.secondsPerBar * 2) * pps)
+        let contentWidth = max(CGFloat((clip.duration + session.project.timeline.secondsPerBar * 2) * pps), viewportSize.width)
         let contentHeight = CGFloat(128) * Self.rowH
         return VStack(spacing: 0) {
             HStack(spacing: 0) {
@@ -207,9 +260,10 @@ struct PianoRollView: View {
             }
             .background(Theme.panel)
             HStack(spacing: 0) {
+                // minHeight 0: el teclado mide 128 teclas; sin esto empuja la barra y el carril de velocidad fuera de la ventana.
                 keyboard(trackID: located.track.id)
                     .frame(width: Self.keyW)
-                    .frame(maxHeight: .infinity, alignment: .top)
+                    .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
                     .clipped()
                 ScrollView([.horizontal, .vertical]) {
                     ZStack(alignment: .topLeading) {
@@ -227,10 +281,24 @@ struct PianoRollView: View {
                 }
                 .scrollPosition($scrollPosition)
                 .onScrollGeometryChange(for: CGRect.self) { $0.visibleRect } action: { _, r in visibleRect = r }
+                .onScrollGeometryChange(for: CGSize.self) { $0.containerSize } action: { _, size in
+                    viewportSize = size
+                    scrollToNotesOnce(clip, viewportHeight: size.height)
+                }
             }
             velocityLane(clip)
                 .frame(height: Self.velocityH)
         }
+    }
+
+    /// Al abrir, centra la vista en las notas del ítem (o en Do4 si está vacío).
+    private func scrollToNotesOnce(_ clip: MIDIClip, viewportHeight: CGFloat) {
+        guard !didScrollToNotes, viewportHeight > 0 else { return }
+        didScrollToNotes = true
+        let range = clip.notes.isEmpty ? 60...60 : clip.pitchRange
+        let center = CGFloat(127 - (range.lowerBound + range.upperBound) / 2) * Self.rowH
+        let y = min(max(0, center - viewportHeight / 2), CGFloat(128) * Self.rowH - viewportHeight)
+        DispatchQueue.main.async { scrollPosition.scrollTo(point: CGPoint(x: 0, y: max(0, y))) }
     }
 
     private var isEditTool: Bool {
@@ -273,6 +341,8 @@ struct PianoRollView: View {
         let selection = self.selection
         let action = self.action
         let playheadX = CGFloat((session.playhead - clip.start) * pps)
+        let editCursorX = CGFloat((session.editCursor - clip.start) * pps)
+        let isPlaying = session.isPlaying
         return Canvas { ctx, size in
             ctx.translateBy(x: -rect.minX, y: -rect.minY)
             // Filas: teclas negras más oscuras, línea en cada Do
@@ -332,6 +402,11 @@ struct PianoRollView: View {
                 ctx.fill(Path(m), with: .color(Theme.accent2.opacity(0.12)))
                 ctx.stroke(Path(m), with: .color(Theme.accent2), lineWidth: 1)
             }
+            // Cursor de edición (desde donde arranca Play); mientras suena se ve gris, como en el arreglo.
+            if isPlaying, editCursorX >= rect.minX && editCursorX <= rect.maxX {
+                ctx.fill(Path(CGRect(x: editCursorX, y: rect.minY, width: 1, height: rect.height)),
+                         with: .color(Color.white.opacity(0.35)))
+            }
             // Cursor de reproducción
             if playheadX >= rect.minX && playheadX <= rect.maxX {
                 ctx.fill(Path(CGRect(x: playheadX, y: rect.minY, width: 1.5, height: rect.height)), with: .color(.white))
@@ -339,22 +414,64 @@ struct PianoRollView: View {
         }
     }
 
+    /// Regla: clic o arrastre para colocar el cursor (Play arranca desde ahí). Ajusta a la grilla; con ⇧, libre.
     private func ruler(_ clip: MIDIClip) -> some View {
         let timeline = session.project.timeline
         let pps = self.pps
         let offset = visibleRect.minX
+        let cursorX = CGFloat((session.editCursor - clip.start) * pps) - offset
+        let playheadX = CGFloat((session.playhead - clip.start) * pps) - offset
+        let isPlaying = session.isPlaying
         return Canvas { ctx, size in
             let barSec = timeline.secondsPerBar
+            let beatSec = timeline.secondsPerBeat
             let first = Int(floor((clip.start + Double(offset) / pps) / barSec))
             let last = Int(ceil((clip.start + Double(offset + size.width) / pps) / barSec))
-            guard last >= first else { return }
-            for bar in max(0, first)...max(0, last) {
-                let x = CGFloat((Double(bar) * barSec - clip.start) * pps) - offset
-                ctx.fill(Path(CGRect(x: x, y: 8, width: 1, height: size.height - 8)), with: .color(Color.white.opacity(0.35)))
-                ctx.draw(Text("\(bar + 1)").font(.system(size: 10, weight: .semibold, design: .rounded)).foregroundStyle(Theme.textSecondary),
-                         at: CGPoint(x: x + 4, y: 11), anchor: .leading)
+            if last >= first {
+                for bar in max(0, first)...max(0, last) {
+                    let x = CGFloat((Double(bar) * barSec - clip.start) * pps) - offset
+                    ctx.fill(Path(CGRect(x: x, y: 8, width: 1, height: size.height - 8)), with: .color(Color.white.opacity(0.35)))
+                    ctx.draw(Text("\(bar + 1)").font(.system(size: 10, weight: .semibold, design: .rounded)).foregroundStyle(Theme.textSecondary),
+                             at: CGPoint(x: x + 4, y: 11), anchor: .leading)
+                    // Marcas de cada tiempo
+                    if beatSec * pps >= 12 {
+                        for beat in 1..<timeline.beatsPerBar {
+                            let bx = x + CGFloat(Double(beat) * beatSec * pps)
+                            ctx.fill(Path(CGRect(x: bx, y: size.height - 6, width: 1, height: 6)), with: .color(Color.white.opacity(0.2)))
+                        }
+                    }
+                }
+            }
+            // Cursor de edición: triángulo (mientras suena, el triángulo sigue a la reproducción).
+            let x = isPlaying ? playheadX : cursorX
+            if x > -8 && x < size.width + 8 {
+                var tri = Path()
+                tri.move(to: CGPoint(x: x - 6, y: size.height - 10))
+                tri.addLine(to: CGPoint(x: x + 6, y: size.height - 10))
+                tri.addLine(to: CGPoint(x: x, y: size.height))
+                tri.closeSubpath()
+                ctx.fill(tri, with: .color(Theme.playhead))
             }
         }
+        .contentShape(Rectangle())
+        .gesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { g in
+                    // Detenido: el cursor sigue al mouse. Sonando: salta al soltar (no reiniciar el audio a cada paso).
+                    if !session.isPlaying {
+                        state.placeCursor(atClipTime: Double(g.location.x + offset) / pps, snap: !shiftHeld)
+                    }
+                }
+                .onEnded { g in
+                    state.placeCursor(atClipTime: Double(g.location.x + offset) / pps, snap: !shiftHeld)
+                }
+        )
+        #if os(macOS)
+        .onHover { inside in
+            if inside { NSCursor.pointingHand.push() } else { NSCursor.pop() }
+        }
+        #endif
+        .help("Clic para colocar el cursor: Play (Espacio) arranca desde ahí")
     }
 
     private func keyboard(trackID: UUID) -> some View {
@@ -540,15 +657,29 @@ struct PianoRollView: View {
             }
             session.audio.previewNote(trackID: trackID, pitch: h.note.pitch, velocity: h.note.velocity)
         } else if tool == .draw {
-            let start = snapped(time(at: p.x), clip: clip, mode: { $0.rounded(.down) })
-            let pitch = row(at: p.y)
-            var newID: UUID?
-            session.updateMIDIClip(clipID) { newID = $0.addNote(pitch: pitch, at: start, length: gridSeconds) }
-            if let newID { selection = [newID] }
-            session.audio.previewNote(trackID: trackID, pitch: pitch)
+            addNote(at: p, clip: clip, trackID: trackID)
+        } else if let last = lastEmptyTap, Date().timeIntervalSince(last.time) < 0.35,
+                  abs(last.point.x - p.x) < 6, abs(last.point.y - p.y) < 6 {
+            // Doble clic en un espacio vacío: crea una nota (el doble clic sobre una nota la borra).
+            lastEmptyTap = nil
+            addNote(at: p, clip: clip, trackID: trackID)
         } else {
+            // Clic en un espacio vacío: quita la selección y coloca el cursor ahí (como en el arreglo).
+            lastEmptyTap = (p, Date())
             selection.removeAll()
+            state.placeCursor(atClipTime: Double(p.x) / pps, snap: !shiftHeld)
         }
+    }
+
+    /// Nota nueva del largo de la grilla en el punto tocado (el inicio se ajusta a la grilla).
+    private func addNote(at p: CGPoint, clip: MIDIClip, trackID: UUID) {
+        let start = snapped(time(at: p.x), clip: clip, mode: { $0.rounded(.down) })
+        let pitch = row(at: p.y)
+        var newID: UUID?
+        session.updateMIDIClip(clipID) { newID = $0.addNote(pitch: pitch, at: start, length: gridSeconds) }
+        if let newID { selection = [newID] }
+        lastTap = nil
+        session.audio.previewNote(trackID: trackID, pitch: pitch)
     }
 
     private func setVelocity(at p: CGPoint, laneHeight: CGFloat, clip: MIDIClip) {
@@ -562,36 +693,114 @@ struct PianoRollView: View {
         session.updateMIDIClip(clipID, undoable: false) { $0.setVelocity(ids, to: value) }
     }
 
-    // MARK: - Comandos
+    // MARK: - Teclado (iPhone/iPad con teclado; en Mac lo maneja la ventana del editor)
 
-    private var targetIDs: Set<UUID>? { selection.isEmpty ? nil : selection }
+    private func handleKey(_ press: KeyPress) -> KeyPress.Result {
+        let key: PianoRollKey
+        switch press.key {
+        case .space: key = .space
+        case .delete, .deleteForward: key = .delete
+        case .escape: key = .escape
+        case .upArrow: key = .up
+        case .downArrow: key = .down
+        case .leftArrow: key = .left
+        case .rightArrow: key = .right
+        default: key = .character(press.characters.lowercased())
+        }
+        return state.handle(key, shift: press.modifiers.contains(.shift), command: press.modifiers.contains(.command))
+            ? .handled : .ignored
+    }
+}
 
-    private func applyToTargets(_ change: @escaping (inout MIDIClip, Set<UUID>?) -> Void) {
-        let ids = targetIDs
-        session.updateMIDIClip(clipID) { change(&$0, ids) }
+/// Tecla para el editor MIDI, independiente de la plataforma.
+enum PianoRollKey {
+    case space, delete, escape, up, down, left, right
+    case character(String)
+}
+
+/// Estado y comandos del editor MIDI (selección, herramienta, grilla, zoom).
+/// Los comandos sin notas seleccionadas se aplican a todas las notas del ítem (como en REAPER).
+@Observable
+@MainActor
+final class PianoRollState {
+    let session: Session
+    let clipID: UUID
+
+    var selection: Set<UUID> = []
+    var tool: PianoRollView.Tool
+    var grid: MIDIGrid = .sixteenth
+    var strength: Double = 1
+    var quantizeLengths = false
+    var pps: Double = 140
+
+    init(session: Session, clipID: UUID) {
+        self.session = session
+        self.clipID = clipID
+        #if os(iOS)
+        tool = .hand
+        #else
+        tool = .select
+        #endif
     }
 
-    private func quantize() {
+    var located: (track: Track, clip: MIDIClip)? { session.midiClip(clipID) }
+    var gridSeconds: TimeInterval { grid.seconds(in: session.project.timeline) }
+
+    /// Notas a las que se aplica un comando: las seleccionadas o, si no hay, todas.
+    private var targetIDs: Set<UUID> {
+        selection.isEmpty ? Set(located?.clip.notes.map(\.id) ?? []) : selection
+    }
+
+    func zoom(by factor: Double) {
+        pps = min(1200, max(20, pps * factor))
+    }
+
+    /// Coloca el cursor de edición en un punto del ítem (segundos desde su inicio), ajustado a la grilla.
+    func placeCursor(atClipTime t: TimeInterval, snap: Bool = true) {
+        guard let clip = located?.clip else { return }
+        var time = clip.start + max(-clip.start, t)
+        if snap, gridSeconds > 0 { time = (time / gridSeconds).rounded() * gridSeconds }
+        session.seek(to: max(0, time))
+    }
+
+    /// Reproduce desde el cursor de edición. Si el cursor quedó lejos de este ítem, arranca desde el inicio del ítem.
+    func togglePlayFromClip() {
+        if !session.isPlaying, let clip = located?.clip {
+            let cursor = session.editCursor
+            let visibleEnd = clip.end + session.project.timeline.secondsPerBar * 2
+            if cursor < clip.start - 0.001 || cursor > visibleEnd { session.seek(to: clip.start) }
+        }
+        session.togglePlay()
+    }
+
+    func quantize() {
         let g = gridSeconds, s = strength, lengths = quantizeLengths
-        applyToTargets { c, ids in c.quantize(ids, grid: g, strength: s, lengths: lengths) }
+        let ids: Set<UUID>? = selection.isEmpty ? nil : selection
+        session.updateMIDIClip(clipID) { $0.quantize(ids, grid: g, strength: s, lengths: lengths) }
     }
 
-    private func transpose(_ semis: Int) {
-        guard !selection.isEmpty else { return }
-        let ids = selection
+    func legato() {
+        let ids: Set<UUID>? = selection.isEmpty ? nil : selection
+        session.updateMIDIClip(clipID) { $0.legato(ids) }
+    }
+
+    func transpose(_ semis: Int) {
+        let ids = targetIDs
+        guard !ids.isEmpty else { return }
         session.updateMIDIClip(clipID) { $0.transpose(ids, semitones: semis) }
         if let trackID = located?.track.id, let first = located?.clip.notes.first(where: { ids.contains($0.id) }) {
             session.audio.previewNote(trackID: trackID, pitch: first.pitch)
         }
     }
 
-    private func nudge(_ direction: Double) {
-        guard !selection.isEmpty else { return }
-        let ids = selection, dt = gridSeconds * direction
+    func nudge(_ direction: Double) {
+        let ids = targetIDs
+        guard !ids.isEmpty else { return }
+        let dt = gridSeconds * direction
         session.updateMIDIClip(clipID) { $0.move(ids, by: dt, semitones: 0) }
     }
 
-    private func duplicate() {
+    func duplicate() {
         guard !selection.isEmpty else { return }
         let ids = selection
         var created = Set<UUID>()
@@ -599,44 +808,47 @@ struct PianoRollView: View {
         selection = created
     }
 
-    private func deleteSelected() {
+    func deleteSelected() {
         guard !selection.isEmpty else { return }
         let ids = selection
         session.updateMIDIClip(clipID) { $0.removeNotes(ids) }
         selection.removeAll()
     }
 
-    private func handleKey(_ press: KeyPress) -> KeyPress.Result {
-        let shift = press.modifiers.contains(.shift)
-        if press.modifiers.contains(.command) {
-            switch press.characters.lowercased() {
-            case "a": selection = Set(located?.clip.notes.map(\.id) ?? [])
+    func selectAll() {
+        selection = Set(located?.clip.notes.map(\.id) ?? [])
+    }
+
+    /// Atajos del editor MIDI (los de REAPER). Devuelve `false` si la tecla no es un atajo.
+    func handle(_ key: PianoRollKey, shift: Bool, command: Bool) -> Bool {
+        if command {
+            guard case .character(let ch) = key else { return false }
+            switch ch {
+            case "a": selectAll()
             case "d": duplicate()
-            default: return .ignored
+            default: return false
             }
-            return .handled
+            return true
         }
-        switch press.key {
-        case .space:
-            if !session.isPlaying, let start = located?.clip.start { session.seek(to: start) }
-            session.togglePlay()
-        case .delete, .deleteForward: deleteSelected()
+        switch key {
+        case .space: togglePlayFromClip()
+        case .delete: deleteSelected()
         case .escape: selection.removeAll()
-        case .upArrow: transpose(shift ? 12 : 1)
-        case .downArrow: transpose(shift ? -12 : -1)
-        case .leftArrow: nudge(-1)
-        case .rightArrow: nudge(1)
-        default:
-            switch press.characters.lowercased() {
+        case .up: transpose(shift ? 12 : 1)
+        case .down: transpose(shift ? -12 : -1)
+        case .left: nudge(-1)
+        case .right: nudge(1)
+        case .character(let ch):
+            switch ch {
             case "q": quantize()
             case "d": tool = .draw
             case "s": tool = .select
-            case "+", "=": pps = min(1200, pps * 1.4)
-            case "-": pps = max(20, pps / 1.4)
-            default: return .ignored
+            case "+", "=": zoom(by: 1.4)
+            case "-": zoom(by: 1 / 1.4)
+            default: return false
             }
         }
-        return .handled
+        return true
     }
 }
 

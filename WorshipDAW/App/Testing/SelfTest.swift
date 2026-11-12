@@ -1,0 +1,771 @@
+#if DEBUG && os(macOS)
+import AppKit
+import AVFoundation
+import WorshipDAWCore
+
+/// Prueba automática de la app real (solo en compilaciones de desarrollo).
+///
+/// Se lanza con `-WorshipSelfTest <carpeta>`: crea un proyecto de prueba, maneja la interfaz como un usuario
+/// (teclas enviadas a las ventanas, MIDI simulado como si viniera del controlador), revisa los resultados y escribe
+/// `report.json`. En cada punto de control deja `checkpoint-*.json` con los números de ventana para capturarlas
+/// desde afuera. El audio sale en silencio (master a −∞) y al final se borra el proyecto de prueba.
+@MainActor
+enum SelfTest {
+    static func startIfRequested(app: AppModel) {
+        guard let path = UserDefaults.standard.string(forKey: "WorshipSelfTest") else { return }
+        NSLog("[SelfTest] inicio, salida en %@", path)
+        // Si la app se cae durante la prueba, dejar la pila en el registro (los reportes de macOS se limitan).
+        for fatal in [SIGSEGV, SIGBUS, SIGILL, SIGABRT, SIGTRAP] {
+            signal(fatal) { sig in
+                let stack = Thread.callStackSymbols.joined(separator: "\n")
+                FileHandle.standardError.write("[SelfTest] CIERRE señal \(sig)\n\(stack)\n".data(using: .utf8)!)
+                _exit(128 + sig)
+            }
+        }
+        let out = URL(fileURLWithPath: path, isDirectory: true)
+        try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1.5))
+            NSLog("[SelfTest] creando proyecto")
+            let runner = Runner(app: app, out: out)
+            await runner.run()
+            runner.finish()
+        }
+    }
+
+    @MainActor
+    final class Runner {
+        let app: AppModel
+        let out: URL
+        var results: [[String: Any]] = []
+        var notes: [String] = []
+        var checkpoint = 0
+
+        init(app: AppModel, out: URL) {
+            self.app = app
+            self.out = out
+        }
+
+        // MARK: Utilidades
+
+        func check(_ name: String, _ ok: Bool, _ detail: String = "") {
+            results.append(["name": name, "ok": ok, "detail": detail])
+            NSLog("[SelfTest] %@ %@ %@", ok ? "OK  " : "FAIL", name, detail)
+        }
+
+        func wait(_ seconds: Double) async {
+            try? await Task.sleep(for: .seconds(seconds))
+        }
+
+        /// Espera hasta que se cumpla la condición (o se acabe el tiempo).
+        func waitUntil(_ timeout: Double, _ condition: () -> Bool) async -> Bool {
+            let deadline = Date().addingTimeInterval(timeout)
+            while Date() < deadline {
+                if condition() { return true }
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+            return condition()
+        }
+
+        /// Deja anotadas las ventanas visibles para que se capturen desde afuera, y espera a que se capturen.
+        func snapshot(_ name: String) async {
+            checkpoint += 1
+            let windows = NSApp.windows.filter { $0.isVisible && $0.frame.width > 50 }.map { w -> [String: Any] in
+                ["number": w.windowNumber, "title": w.title, "key": w.isKeyWindow,
+                 "frame": [w.frame.origin.x, w.frame.origin.y, w.frame.width, w.frame.height]]
+            }
+            let info: [String: Any] = ["index": checkpoint, "name": name, "windows": windows]
+            let url = out.appendingPathComponent(String(format: "checkpoint-%02d.json", checkpoint))
+            if let data = try? JSONSerialization.data(withJSONObject: info, options: [.prettyPrinted]) {
+                try? data.write(to: url)
+            }
+            // Esperar el aviso de captura (o seguir a los 4 s).
+            let done = out.appendingPathComponent(String(format: "captured-%02d", checkpoint))
+            _ = await waitUntil(4) { FileManager.default.fileExists(atPath: done.path) }
+        }
+
+        /// Si otra app tomó el foco (alguien usando la Mac), recuperarlo antes de enviar teclas o clics.
+        func ensureKey(_ window: NSWindow) async {
+            guard !window.isKeyWindow else { return }
+            _ = await waitUntil(3) {
+                if !window.isKeyWindow {
+                    NSApp.activate(ignoringOtherApps: true)
+                    window.makeKeyAndOrderFront(nil)
+                }
+                return window.isKeyWindow
+            }
+        }
+
+        func key(_ window: NSWindow, code: UInt16, _ chars: String, flags: NSEvent.ModifierFlags = []) async {
+            await ensureKey(window)
+            guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags,
+                                               timestamp: ProcessInfo.processInfo.systemUptime,
+                                               windowNumber: window.windowNumber, context: nil, characters: chars,
+                                               charactersIgnoringModifiers: chars, isARepeat: false, keyCode: code) else { return }
+            NSApp.postEvent(event, atStart: false)
+            await wait(0.25)
+        }
+
+        /// Clic del mouse en un punto de la ventana (coordenadas de la ventana, origen abajo a la izquierda).
+        func click(_ window: NSWindow, at point: NSPoint) async {
+            await ensureKey(window)
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                guard let event = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
+                                                     timestamp: ProcessInfo.processInfo.systemUptime,
+                                                     windowNumber: window.windowNumber, context: nil,
+                                                     eventNumber: 0, clickCount: 1, pressure: 1) else { continue }
+                NSApp.postEvent(event, atStart: false)
+                await wait(0.08)
+            }
+            await wait(0.3)
+        }
+
+        /// Doble clic rápido (dos clics en menos de 0,35 s).
+        func doubleClick(_ window: NSWindow, at point: NSPoint) async {
+            await ensureKey(window)
+            for clickCount in [1, 2] {
+                for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                    guard let event = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
+                                                         timestamp: ProcessInfo.processInfo.systemUptime,
+                                                         windowNumber: window.windowNumber, context: nil,
+                                                         eventNumber: 0, clickCount: clickCount, pressure: 1) else { continue }
+                    NSApp.postEvent(event, atStart: false)
+                    await wait(0.03)
+                }
+                await wait(0.06)
+            }
+            await wait(0.4)
+        }
+
+        /// Toca una nota en el "controlador" (entra por el mismo camino que el MIDI real).
+        func play(_ pitch: UInt8, velocity: UInt8 = 100, length: Double) async {
+            LiveMIDIRouter.shared.handle(RawMIDI(status: 0x90, data1: pitch, data2: velocity), hostTime: mach_absolute_time())
+            await wait(length)
+            LiveMIDIRouter.shared.handle(RawMIDI(status: 0x80, data1: pitch, data2: 0), hostTime: mach_absolute_time())
+        }
+
+        var mainWindow: NSWindow? {
+            NSApp.windows.first { $0.isVisible && !MIDIEditorWindowManager.shared.isEditorWindow($0)
+                && !PluginWindowManager.shared.isPluginWindow($0) && $0.frame.width > 600 }
+        }
+
+        // MARK: Escenario
+
+        func run() async {
+            NSApp.activate(ignoringOtherApps: true)
+            let previousCountIn = app.audioSettings.countInBars
+            app.audioSettings.countInBars = 1
+            defer { app.audioSettings.countInBars = previousCountIn }
+
+            app.create(name: "Prueba automática DAW", template: .acoustic, bpm: 96, key: "D", beatsPerBar: 4)
+            guard let session = app.session else {
+                check("Crear proyecto", false, "no se abrió la sesión")
+                return
+            }
+            check("Crear proyecto", true, "\(session.project.tracks.count) pistas")
+            session.edit(undoable: false) { $0.masterVolumeDB = Decibels.silence }   // pruebas en silencio
+            await wait(1)
+            // Solo una parte (para depurar): -WorshipSelfTestOnly monitoring
+            if UserDefaults.standard.string(forKey: "WorshipSelfTestOnly") == "monitoring" {
+                let effects = await PluginCatalog.load(instruments: false)
+                if let rack = effects.first(where: { $0.name.localizedCaseInsensitiveContains("Vocal Rack") && $0.format == .audioUnit }),
+                   let track = session.project.tracks.first(where: { !$0.isInstrument }) {
+                    session.pick(rack, for: PluginPickerRequest(trackID: track.id, kind: .effects))
+                    await wait(3)
+                    PluginWindowManager.shared.closeAll()
+                }
+                await testMonitoring(session)
+                return
+            }
+            if let w = mainWindow {
+                w.setFrame(NSRect(x: 60, y: 80, width: 1360, height: 860), display: true)
+            }
+            await snapshot("proyecto-nuevo")
+
+            // 1. Pista de instrumento: abre el navegador de instrumentos.
+            session.addTrack(role: .instrument)
+            guard let instID = session.selectedTrackID,
+                  let ti = session.project.trackIndex(instID), session.project.tracks[ti].isInstrument else {
+                check("Crear pista de instrumento", false)
+                return
+            }
+            check("Crear pista de instrumento", true, session.project.tracks[ti].name)
+            check("Se ofrece elegir instrumento", session.pluginPicker?.kind == .instruments)
+            await wait(1.2)
+            await snapshot("navegador-instrumentos")
+            session.pluginPicker = nil
+            let loaded = await waitUntil(10) { session.audio.pluginUnit(trackID: instID, pluginID: session.project.tracks[ti].instrument!.id) != nil }
+            check("Instrumento por defecto cargado", loaded, session.project.tracks[ti].instrument?.name ?? "")
+
+            // 2. Grabar MIDI: las notas tienen que verse mientras se graba.
+            session.updateTrack(instID) { $0.isArmed = true }
+            session.seek(to: session.project.timeline.secondsPerBar * 2)
+            session.startRecording()
+            let countInDone = await waitUntil(8) { session.isRecording && session.playhead >= session.editCursor + 0.05 }
+            check("Grabación arrancó (con cuenta previa)", countInDone, String(format: "cursor %.2f", session.playhead))
+            await play(60, length: 0.35)
+            await play(64, length: 0.35)
+            LiveMIDIRouter.shared.handle(RawMIDI(status: 0x90, data1: 67, data2: 90), hostTime: mach_absolute_time())
+            await wait(0.5)   // la nota 67 sigue apretada
+            let live = session.liveRecording
+            check("Notas visibles mientras se graba", (live?.notes.count ?? 0) >= 3,
+                  "\(live?.notes.count ?? 0) notas en vivo")
+            await snapshot("grabando-midi")
+            LiveMIDIRouter.shared.handle(RawMIDI(status: 0x80, data1: 67, data2: 0), hostTime: mach_absolute_time())
+            await wait(0.3)
+            session.stop()
+            await wait(0.3)
+            let clips = session.project.tracks[session.project.trackIndex(instID)!].midiClips
+            check("Toma MIDI creada al detener", clips.count == 1 && (clips.first?.notes.count ?? 0) == 3,
+                  "\(clips.count) ítems, \(clips.first?.notes.count ?? 0) notas")
+            check("Sin vista previa después de grabar", session.liveRecording == nil)
+            guard let clip = clips.first else { return }
+            let pitchesBefore = clip.notes.map(\.pitch).sorted()
+
+            // 3. Editor MIDI en ventana propia.
+            session.openMIDIEditor(clip.id)
+            await wait(0.8)
+            guard let editor = MIDIEditorWindowManager.shared.controller(for: clip.id) else {
+                check("Editor MIDI en ventana", false)
+                return
+            }
+            let w = editor.window
+            check("Editor MIDI en ventana propia", w.isVisible && w.styleMask.contains(.miniaturizable)
+                  && w.styleMask.contains(.closable) && w.styleMask.contains(.resizable),
+                  "\(Int(w.frame.width))×\(Int(w.frame.height))")
+            // Si otra app está al frente, recuperar el foco antes de probar el teclado.
+            let focused = await waitUntil(6) {
+                if !w.isKeyWindow {
+                    NSApp.activate(ignoringOtherApps: true)
+                    w.makeKeyAndOrderFront(nil)
+                }
+                return w.isKeyWindow
+            }
+            check("Editor MIDI con el foco", focused)
+            await snapshot("editor-midi")
+
+            // ↑ sin selección: transpone todas las notas.
+            await key(w, code: 126, "\u{F700}")
+            var pitches = session.midiClip(clip.id)?.clip.notes.map(\.pitch).sorted() ?? []
+            check("↑ transpone todas (sin selección)", pitches == pitchesBefore.map { $0 + 1 }, "\(pitchesBefore) → \(pitches)")
+            await key(w, code: 125, "\u{F701}", flags: .shift)
+            pitches = session.midiClip(clip.id)?.clip.notes.map(\.pitch).sorted() ?? []
+            check("⇧↓ baja una octava", pitches == pitchesBefore.map { $0 - 11 }, "\(pitches)")
+            editor.state.transpose(11)
+
+            // Q: cuantizar a la grilla (semicorcheas).
+            await key(w, code: 12, "q")
+            let grid = editor.state.gridSeconds
+            let quantized = session.midiClip(clip.id).map { located in
+                located.clip.notes.allSatisfy { n in
+                    let abs = located.clip.start + n.start
+                    return Swift.abs((abs / grid).rounded() * grid - abs) < 0.002
+                }
+            } ?? false
+            let starts = session.midiClip(clip.id).map { located in
+                located.clip.notes.map { String(format: "%.4f", (located.clip.start + $0.start) / grid) }.joined(separator: ", ")
+            } ?? ""
+            check("Q cuantiza todas las notas", quantized, "posiciones en semicorcheas: \(starts); ventana activa: \(w.isKeyWindow)")
+
+            // ⌘D dentro del editor no duplica el ítem del arreglo.
+            let itemCount = session.project.tracks[session.project.trackIndex(instID)!].midiClips.count
+            await key(w, code: 2, "d", flags: .command)
+            check("⌘D en el editor no duplica el ítem", session.project.tracks[session.project.trackIndex(instID)!].midiClips.count == itemCount)
+
+            // ⌘A + ⌫ borra todas; ⌘Z las devuelve.
+            await key(w, code: 0, "a", flags: .command)
+            check("⌘A selecciona todas", editor.state.selection.count == 3, "\(editor.state.selection.count)")
+            await key(w, code: 51, "\u{7F}")
+            check("⌫ borra las seleccionadas", session.midiClip(clip.id)?.clip.notes.isEmpty == true)
+            session.undo()
+            check("Deshacer devuelve las notas", session.midiClip(clip.id)?.clip.notes.count == 3)
+
+            // Clic en la regla del editor: coloca el cursor; Espacio reproduce desde ahí.
+            let content = w.contentLayoutRect
+            let clickPoint = NSPoint(x: content.minX + PianoRollView.keyW + 150, y: content.maxY - 92)
+            await click(w, at: clickPoint)
+            let clipStart = session.midiClip(clip.id)?.clip.start ?? 0
+            let expected = ((clipStart + 150 / editor.state.pps) / editor.state.gridSeconds).rounded() * editor.state.gridSeconds
+            check("Clic en la regla coloca el cursor", Swift.abs(session.editCursor - expected) < 0.2,
+                  String(format: "cursor %.3f s (esperado ≈ %.3f, inicio del ítem %.3f)", session.editCursor, expected, clipStart))
+            await snapshot("editor-cursor-colocado")
+            let cursor = session.editCursor
+            await key(w, code: 49, " ")
+            await wait(0.4)
+            let playhead = session.playhead
+            check("Espacio reproduce desde el cursor", session.isPlaying && playhead >= cursor - 0.01 && playhead < cursor + 1.5,
+                  String(format: "sonando %@, cursor de reproducción %.3f", session.isPlaying ? "sí" : "no", playhead))
+            await key(w, code: 49, " ")
+            check("Al detener vuelve al cursor", !session.isPlaying && Swift.abs(session.playhead - cursor) < 0.001)
+
+            // Doble clic en un espacio vacío crea una nota; doble clic sobre ella la borra.
+            let gridPoint = NSPoint(x: content.minX + PianoRollView.keyW + 700, y: content.minY + 200)
+            let notesBefore = session.midiClip(clip.id)?.clip.notes.count ?? 0
+            await doubleClick(w, at: gridPoint)
+            let notesAfter = session.midiClip(clip.id)?.clip.notes.count ?? 0
+            check("Doble clic en vacío crea una nota", notesAfter == notesBefore + 1, "\(notesBefore) → \(notesAfter)")
+            await snapshot("editor-nota-creada")
+            await wait(0.5)
+            await doubleClick(w, at: gridPoint)
+            let notesFinal = session.midiClip(clip.id)?.clip.notes.count ?? 0
+            check("Doble clic sobre la nota la borra", notesFinal == notesBefore, "\(notesAfter) → \(notesFinal)")
+
+            // Minimizar y volver; la ventana principal sigue usable.
+            w.miniaturize(nil)
+            let minimized = await waitUntil(3) { w.isMiniaturized }
+            check("Minimizar el editor MIDI", minimized)
+            await snapshot("editor-minimizado")
+            w.deminiaturize(nil)
+            _ = await waitUntil(3) { !w.isMiniaturized }
+
+            // 4. Exportar e importar .mid.
+            let notes = session.project.midiExportNotes(clipID: clip.id) ?? []
+            let data = session.midiFileData(notes: notes, name: clip.name)
+            let midURL = out.appendingPathComponent("prueba.mid")
+            try? data.write(to: midURL)
+            let parsed = try? StandardMIDIFile.read(data, secondsPerBeat: session.project.timeline.secondsPerBeat)
+            check("Exportar MIDI (.mid válido)", parsed?.notes.count == 3 && Swift.abs((parsed?.fileBPM ?? 0) - 96) < 0.1,
+                  "\(data.count) bytes, \(parsed?.notes.count ?? 0) notas, \(Int(parsed?.fileBPM ?? 0)) BPM")
+            if let typeOut = Process.run("/usr/bin/file", [midURL.path]) { notes_append(typeOut) }
+            let tracksBefore = session.project.tracks.count
+            session.selectedTrackID = session.project.tracks.first { !$0.isInstrument }?.id
+            session.importMIDI(urls: [midURL], at: 0)
+            let imported = session.project.tracks.count == tracksBefore + 1
+                && session.project.tracks.last?.midiClips.first?.notes.count == 3
+            check("Importar .mid crea pista de instrumento", imported, session.statusMessage ?? "")
+
+            // Captura con una nota seleccionada para ver la barra de edición.
+            editor.state.selection = Set(session.midiClip(clip.id)?.clip.notes.prefix(1).map(\.id) ?? [])
+            await wait(0.3)
+            await snapshot("editor-midi-seleccion")
+
+            // Cerrar el editor con el botón de la ventana.
+            w.performClose(nil)
+            let closed = await waitUntil(2) { MIDIEditorWindowManager.shared.controller(for: clip.id) == nil }
+            check("Cerrar el editor MIDI", closed)
+
+            // Recortar el principio del ítem: la primera nota queda afuera y las demás no se mueven.
+            if let located = session.midiClip(clip.id), let second = located.clip.notes.sorted(by: { $0.start < $1.start }).dropFirst().first {
+                let secondAt = located.clip.start + second.start
+                let cut = located.clip.start + second.start - 0.01
+                session.trimMIDIClipStart(clip.id, to: cut)
+                let after = session.midiClip(clip.id)?.clip
+                let kept = after?.notes.first { $0.pitch == second.pitch }
+                check("Recortar el principio del ítem MIDI",
+                      after.map { Swift.abs($0.start - cut) < 1e-6 && $0.notes.count == located.clip.notes.count - 1 } == true
+                          && kept.map { Swift.abs((after?.start ?? 0) + $0.start - secondAt) < 1e-6 } == true,
+                      String(format: "inicio %.3f → %.3f, %d → %d notas", located.clip.start, after?.start ?? 0,
+                             located.clip.notes.count, after?.notes.count ?? 0))
+                session.undo()
+            }
+
+            // 5. Alargar el ítem MIDI desde el borde.
+            let before = session.midiClip(clip.id)?.clip.duration ?? 0
+            session.resizeMIDIClip(clip.id, to: before + session.project.timeline.secondsPerBar)
+            check("Alargar ítem MIDI", Swift.abs((session.midiClip(clip.id)?.clip.duration ?? 0) - before - session.project.timeline.secondsPerBar) < 1e-6)
+
+            // 6. Ventana de plugin: instrumento y un plugin Worship Sounds.
+            if let ref = session.project.tracks[session.project.trackIndex(instID)!].instrument {
+                session.openPlugin(ref, trackID: instID)
+                let ok = await waitUntil(10) { PluginWindowManager.shared.controller(for: ref.id)?.didFinishLoading == true }
+                let pw = PluginWindowManager.shared.controller(for: ref.id)
+                check("Ventana del instrumento", ok && pw?.pluginView != nil,
+                      pw.map { "\(Int($0.window.contentLayoutRect.width))×\(Int($0.window.contentLayoutRect.height))" } ?? "")
+                await snapshot("plugin-instrumento")
+                pw?.close()
+            }
+            let effects = await PluginCatalog.load(instruments: false)
+            if let rack = effects.first(where: { $0.name.localizedCaseInsensitiveContains("Vocal Rack") }) ?? effects.first(where: \.isWorshipSounds),
+               let audioTrack = session.project.tracks.first(where: { !$0.isInstrument }) {
+                session.pick(rack, for: PluginPickerRequest(trackID: audioTrack.id, kind: .effects))
+                guard let ref = session.project.tracks.first(where: { $0.id == audioTrack.id })?.inserts.last else { return }
+                let ok = await waitUntil(15) { PluginWindowManager.shared.controller(for: ref.id)?.didFinishLoading == true }
+                await wait(1)
+                if let pw = PluginWindowManager.shared.controller(for: ref.id), let view = pw.pluginView {
+                    let content = pw.window.contentLayoutRect.size
+                    let fits = content.width + 1 >= view.frame.width && content.height + 1 >= view.frame.height
+                    let screen = pw.window.screen?.visibleFrame.size ?? .zero
+                    check("Ventana de \(rack.name) muestra el plugin completo", ok && (fits || view.frame.height > screen.height),
+                          "plugin \(Int(view.frame.width))×\(Int(view.frame.height)), ventana \(Int(content.width))×\(Int(content.height))")
+                    await snapshot("plugin-worship")
+                    pw.close()
+                } else {
+                    check("Ventana de \(rack.name)", false, "no cargó")
+                }
+            } else {
+                notes_append("No se encontró un plugin Worship Sounds de efecto")
+            }
+
+            // 7. Envíos (pista de envío con reverb) y plugins en el master.
+            await testRouting(session)
+
+            // 7b. Escucharse con los plugins (auriculares de la pista).
+            await testMonitoring(session)
+
+            // 8. VST3: instrumento y efecto reales, sonido, ventanas, estado y exportación.
+            await testVST3(session)
+
+            // 8. Mezclador con muchas pistas: el arreglo y la barra de transporte tienen que seguir a la vista.
+            for _ in 0..<8 { session.addTrack() }
+            NotificationCenter.default.post(name: .worshipToggleMixer, object: nil)
+            await wait(1)
+            await snapshot("mezclador")
+            NotificationCenter.default.post(name: .worshipToggleMixer, object: nil)
+
+            // 8. Guardar y volver a abrir: todo queda en el archivo.
+            let url = session.url
+            session.saveNow()
+            let reloaded = try? ProjectStore.load(from: url)
+            check("Guardar y releer el proyecto", reloaded?.tracks.count == session.project.tracks.count
+                  && reloaded?.tracks.contains { $0.midiClips.contains { $0.id == clip.id } } == true)
+        }
+
+        /// Toca tres notas en la pista seleccionada y devuelve el pico del medidor de `meterID`.
+        func playAndMeasure(_ session: Session, meterID: UUID) async -> Float {
+            var peak: Float = 0
+            _ = session.audio.meters.read(meterID)
+            for pitch: UInt8 in [60, 64, 67] {
+                LiveMIDIRouter.shared.handle(RawMIDI(status: 0x90, data1: pitch, data2: 110), hostTime: mach_absolute_time())
+                for _ in 0..<6 {
+                    await wait(0.05)
+                    peak = max(peak, session.audio.meters.read(meterID))
+                }
+                LiveMIDIRouter.shared.handle(RawMIDI(status: 0x80, data1: pitch, data2: 0), hostTime: mach_absolute_time())
+            }
+            await wait(0.6)   // que caiga la cola de la reverb antes de la próxima medición
+            return peak
+        }
+
+        /// Exporta la mezcla (render sin conexión, no suena por los parlantes) y devuelve su pico.
+        func exportPeak(_ session: Session) async -> Float {
+            session.lastExportURL = nil
+            session.exportMix()
+            guard await waitUntil(120, { session.exportProgress == nil && session.lastExportURL != nil }),
+                  let url = session.lastExportURL, let file = try? AVAudioFile(forReading: url),
+                  let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)) else { return 0 }
+            try? file.read(into: buffer)
+            var peak: Float = 0
+            if let data = buffer.floatChannelData {
+                for c in 0..<Int(buffer.format.channelCount) {
+                    for i in 0..<Int(buffer.frameLength) { peak = max(peak, abs(data[c][i])) }
+                }
+            }
+            try? FileManager.default.removeItem(at: url)
+            return peak
+        }
+
+        func testRouting(_ session: Session) async {
+            guard let source = session.project.tracks.first(where: { $0.isInstrument && !$0.midiClips.isEmpty }) else {
+                check("Envíos: pista de instrumento con MIDI", false)
+                return
+            }
+            session.edit(undoable: false) { p in for i in p.tracks.indices { p.tracks[i].isArmed = false } }
+            session.selectedTrackID = source.id
+            session.refreshLiveMIDI()
+
+            // Pista de envío nueva desde la pista: queda enviando y ofrece elegir el efecto.
+            guard let busID = session.createSendTrack(from: source.id) else { return }
+            let offered = session.pluginPicker?.trackID == busID && session.pluginPicker?.kind == .effects
+            session.pluginPicker = nil
+            check("Pista de envío nueva con el envío de la pista", session.project.send(from: source.id, to: busID) != nil && offered,
+                  session.trackName(busID))
+            let effects = await PluginCatalog.load(instruments: false).filter { $0.manufacturerName == "Apple" }
+            if let reverb = effects.first(where: { $0.name.localizedCaseInsensitiveContains("Reverb") }) {
+                session.pick(reverb, for: PluginPickerRequest(trackID: busID, kind: .effects))
+                if let ref = session.project.tracks.first(where: { $0.id == busID })?.inserts.last {
+                    _ = await waitUntil(10) { PluginWindowManager.shared.controller(for: ref.id)?.didFinishLoading == true }
+                    PluginWindowManager.shared.controller(for: ref.id)?.close()
+                }
+            }
+            session.selectedTrackID = source.id
+            session.refreshLiveMIDI()
+            await wait(0.5)
+
+            let busPeak = await playAndMeasure(session, meterID: busID)
+            check("El envío llega a la pista de envío (con reverb)", busPeak > 0.001, String(format: "pico %.3f", busPeak))
+
+            session.updateTrack(source.id, undoable: false) { $0.isMuted = true }
+            // Esperar que se apague la cola de la reverb de las notas anteriores.
+            _ = await waitUntil(8) { session.audio.meters.read(busID) < 0.0002 }
+            let mutedPeak = await playAndMeasure(session, meterID: busID)
+            check("Pista muteada: su envío también se calla", mutedPeak < 0.0005, String(format: "pico %.4f", mutedPeak))
+            session.updateTrack(source.id, undoable: false) { $0.isMuted = false }
+
+            // Antes del fader: aunque el fader de la pista esté abajo, el envío suena.
+            if let sendID = session.project.send(from: source.id, to: busID)?.id {
+                session.updateTrack(source.id, undoable: false) { $0.volumeDB = Decibels.silence }
+                session.updateSend(sendID, undoable: false) { $0.isPreFader = true }
+                await wait(0.3)
+                let prePeak = await playAndMeasure(session, meterID: busID)
+                check("Envío antes del fader suena con el fader abajo", prePeak > 0.001, String(format: "pico %.3f", prePeak))
+                session.updateSend(sendID, undoable: false) { $0.isPreFader = false }
+                session.updateTrack(source.id, undoable: false) { $0.volumeDB = 0 }
+                await wait(0.3)
+                let postPeak = await playAndMeasure(session, meterID: busID)
+                check("Después del fader vuelve a sonar normal", postPeak > 0.001, String(format: "pico %.3f", postPeak))
+            }
+
+            // Solo de la pista: su reverb se sigue escuchando.
+            session.updateTrack(source.id, undoable: false) { $0.isSolo = true }
+            let soloPeak = await playAndMeasure(session, meterID: busID)
+            check("Solo de la pista: su envío sigue sonando", soloPeak > 0.001, String(format: "pico %.3f", soloPeak))
+            session.updateTrack(source.id, undoable: false) { $0.isSolo = false }
+
+            // Circuito: la pista de envío no puede volver a la pista que le envía.
+            session.toggleSend(from: busID, to: source.id)
+            check("No permite armar un circuito de envíos", session.project.send(from: busID, to: source.id) == nil && session.errorMessage != nil)
+            session.errorMessage = nil
+
+            // Plugin en el master.
+            let masterFX = effects.first(where: { $0.name.localizedCaseInsensitiveContains("Limiter") })
+                ?? effects.first(where: { $0.name.localizedCaseInsensitiveContains("Dynamics") }) ?? effects.first
+            if let masterFX {
+                session.pick(masterFX, for: PluginPickerRequest(trackID: Session.masterID, kind: .effects))
+                if let ref = session.project.masterInserts.last {
+                    let loaded = await waitUntil(10) { session.audio.pluginUnit(trackID: Session.masterID, pluginID: ref.id) != nil }
+                    let window = await waitUntil(10) { PluginWindowManager.shared.controller(for: ref.id)?.didFinishLoading == true }
+                    check("Plugin en el master (\(masterFX.name)) con su ventana", loaded && window)
+                    await snapshot("plugin-master")
+                    PluginWindowManager.shared.controller(for: ref.id)?.close()
+                }
+            }
+
+            // Exportar: la mezcla pasa por el envío y por el master (solo la pista con MIDI y su envío).
+            let masterBefore = session.project.masterVolumeDB
+            session.edit(undoable: false) { p in
+                p.masterVolumeDB = 0
+                for i in p.tracks.indices where p.tracks[i].id != source.id && p.tracks[i].id != busID { p.tracks[i].isMuted = true }
+            }
+            let peakWithSend = await exportPeak(session)
+            session.edit(undoable: false) { p in
+                for i in p.tracks.indices where p.tracks[i].id == source.id { p.tracks[i].isMuted = true }
+            }
+            let peakOnlyBus = await exportPeak(session)
+            session.edit(undoable: false) { p in
+                p.masterVolumeDB = masterBefore
+                for i in p.tracks.indices { p.tracks[i].isMuted = false }
+            }
+            check("La exportación pasa por el master y el envío", peakWithSend > 0.001 && peakOnlyBus < 0.0005,
+                  String(format: "pico %.3f; con la pista muteada %.4f", peakWithSend, peakOnlyBus))
+
+            // Guardado.
+            session.saveNow()
+            let saved = try? ProjectStore.load(from: session.url)
+            check("Envíos y plugins del master guardados en el proyecto",
+                  saved?.tracks.first { $0.id == source.id }?.sends.contains { $0.destinationID == busID } == true
+                      && saved?.masterInserts.isEmpty == false && saved?.masterInserts.first?.state != nil,
+                  "\(saved?.masterInserts.count ?? 0) plugin(s) en el master")
+        }
+
+        func testMonitoring(_ session: Session) async {
+            guard let track = session.project.tracks.first(where: { !$0.isInstrument && !$0.isBus && !$0.inserts.isEmpty })
+                    ?? session.project.tracks.first(where: { !$0.isInstrument && !$0.isBus }) else { return }
+            session.edit(undoable: false) { p in
+                for i in p.tracks.indices { p.tracks[i].isArmed = false; p.tracks[i].monitor = .off }
+            }
+            await wait(0.3)
+            session.toggleMonitoring(track.id)
+            let armed = session.project.tracks.first { $0.id == track.id }
+            let on = await waitUntil(5) { session.audio.isMonitoringInput(trackID: track.id) }
+            await wait(1)
+            let level = session.audio.meters.read(track.id)
+            check("Auriculares: la entrada pasa por los plugins de la pista", armed?.isArmed == true && armed?.monitor == .on && on,
+                  "\(track.name) con \(track.inserts.map(\.name).joined(separator: ", ")); nivel de entrada \(String(format: "%.4f", level))")
+            await snapshot("monitoreo-encendido")
+            // Sigue escuchándose mientras suena la canción (para tocar encima).
+            session.play()
+            await wait(0.8)
+            let whilePlaying = session.audio.isMonitoringInput(trackID: track.id)
+            session.stop()
+            check("Se escucha la entrada también mientras suena la canción", whilePlaying)
+            session.toggleMonitoring(track.id)
+            let off = await waitUntil(3) { !session.audio.isMonitoringInput(trackID: track.id) }
+            check("Auriculares apagados: deja de escucharse la entrada", off && session.project.tracks.first { $0.id == track.id }?.monitor == .off)
+            session.edit(undoable: false) { p in for i in p.tracks.indices { p.tracks[i].isArmed = false } }
+        }
+
+        func testVST3(_ session: Session) async {
+            let catalog = VST3Catalog.shared
+            let scanned = await waitUntil(240) { !catalog.isScanning }
+            check("Escaneo de plugins VST3", scanned && !catalog.plugins.isEmpty,
+                  "\(catalog.plugins.count) VST3 (\(catalog.plugins(instruments: true).count) instrumentos), \(catalog.failures.count) no se pudieron leer")
+            if !catalog.failures.isEmpty {
+                notes_append("VST3 que no se pudieron leer: " + catalog.failures.map { "\($0.name) (\($0.reason))" }.joined(separator: ", "))
+            }
+            let instruments = await PluginCatalog.load(instruments: true).filter { $0.format == .vst3 }
+            let effects = await PluginCatalog.load(instruments: false).filter { $0.format == .vst3 }
+            check("Los VST3 aparecen en el navegador de plugins", !instruments.isEmpty && !effects.isEmpty,
+                  "\(instruments.count) instrumentos y \(effects.count) efectos VST3")
+            let preferred = UserDefaults.standard.string(forKey: "WorshipSelfTestVST3") ?? "Podolski"
+            guard let instrument = instruments.first(where: { $0.name.localizedCaseInsensitiveContains(preferred) })
+                    ?? instruments.first(where: { $0.name.localizedCaseInsensitiveContains("WorshipKeys") }) ?? instruments.first else { return }
+
+            // Instrumento VST3 en una pista nueva.
+            session.addTrack(role: .instrument)
+            session.pluginPicker = nil
+            guard let trackID = session.selectedTrackID else { return }
+            session.pick(instrument, for: PluginPickerRequest(trackID: trackID, kind: .instruments))
+            guard let ref = session.project.tracks.first(where: { $0.id == trackID })?.instrument else { return }
+            let loaded = await waitUntil(30) { session.audio.pluginUnit(trackID: trackID, pluginID: ref.id) != nil }
+            check("Cargar instrumento VST3 (\(instrument.name))", loaded)
+            guard loaded else { return }
+
+            // Ventana del instrumento VST3.
+            let windowOK = await waitUntil(20) { PluginWindowManager.shared.controller(for: ref.id)?.didFinishLoading == true }
+            await wait(1.5)
+            let pw = PluginWindowManager.shared.controller(for: ref.id)
+            let viewSize = pw?.pluginView?.frame.size ?? .zero
+            let inner = pw?.pluginView?.subviews.first?.frame.size ?? .zero
+            let content = pw?.window.contentLayoutRect.size ?? .zero
+            let fits = content.width + 1 >= inner.width && content.height + 1 >= inner.height
+            check("Ventana del instrumento VST3 muestra la interfaz completa", windowOK && viewSize.width > 100 && fits,
+                  "contenedor \(Int(viewSize.width))×\(Int(viewSize.height)), interfaz \(Int(inner.width))×\(Int(inner.height)), ventana \(Int(content.width))×\(Int(content.height))")
+            await snapshot("vst3-instrumento")
+            pw?.close()
+
+            // Tocar notas en vivo: el medidor de la pista tiene que moverse.
+            // (El teclado toca las pistas armadas; si no hay ninguna, la seleccionada.)
+            session.edit(undoable: false) { p in for i in p.tracks.indices { p.tracks[i].isArmed = false } }
+            session.selectedTrackID = trackID
+            session.refreshLiveMIDI()
+            await wait(0.3)
+            let pitches: [UInt8] = instrument.name.localizedCaseInsensitiveContains("Drum") ? [36, 38, 42, 36] : [60, 64, 67, 72]
+            var peak: Float = 0
+            for pitch in pitches {
+                LiveMIDIRouter.shared.handle(RawMIDI(status: 0x90, data1: pitch, data2: 120), hostTime: mach_absolute_time())
+                for _ in 0..<6 {
+                    await wait(0.05)
+                    peak = max(peak, session.audio.meters.read(trackID))
+                }
+                LiveMIDIRouter.shared.handle(RawMIDI(status: 0x80, data1: pitch, data2: 0), hostTime: mach_absolute_time())
+            }
+            let diag = session.audio.pluginUnit(trackID: trackID, pluginID: ref.id).map { WSVST3Host.diagnostics(for: $0.auAudioUnit) } ?? [:]
+            check("El instrumento VST3 suena con MIDI en vivo", peak > 0.001, String(format: "pico %.3f ", peak) + "\(diag)")
+
+            // Efecto VST3 en la misma pista: el sonido tiene que seguir pasando.
+            if let effect = effects.first(where: { $0.name.localizedCaseInsensitiveContains("Nova") })
+                ?? effects.first(where: { $0.name.localizedCaseInsensitiveContains("Valhalla") }) ?? effects.first {
+                session.pick(effect, for: PluginPickerRequest(trackID: trackID, kind: .effects))
+                guard let fxRef = session.project.tracks.first(where: { $0.id == trackID })?.inserts.last else { return }
+                let fxLoaded = await waitUntil(30) { session.audio.pluginUnit(trackID: trackID, pluginID: fxRef.id) != nil }
+                let fxWindow = await waitUntil(20) { PluginWindowManager.shared.controller(for: fxRef.id)?.didFinishLoading == true }
+                await wait(1.5)
+                let fw = PluginWindowManager.shared.controller(for: fxRef.id)
+                let fxSize = fw?.pluginView?.frame.size ?? .zero
+                check("Efecto VST3 (\(effect.name)) con su ventana", fxLoaded && fxWindow && fxSize.width > 100,
+                      "\(Int(fxSize.width))×\(Int(fxSize.height))")
+                await snapshot("vst3-efecto")
+                fw?.close()
+                await wait(0.5)
+                var fxPeak: Float = 0
+                for pitch in pitches {
+                    LiveMIDIRouter.shared.handle(RawMIDI(status: 0x90, data1: pitch, data2: 120), hostTime: mach_absolute_time())
+                    for _ in 0..<6 {
+                        await wait(0.05)
+                        fxPeak = max(fxPeak, session.audio.meters.read(trackID))
+                    }
+                    LiveMIDIRouter.shared.handle(RawMIDI(status: 0x80, data1: pitch, data2: 0), hostTime: mach_absolute_time())
+                }
+                check("El audio pasa por el efecto VST3", fxPeak > 0.001, String(format: "pico %.3f", fxPeak))
+            }
+
+            // Estado guardado en el proyecto.
+            session.saveNow()
+            let saved = try? ProjectStore.load(from: session.url)
+            let savedTrack = saved?.tracks.first { $0.id == trackID }
+            check("Ajustes del VST3 guardados en el proyecto", savedTrack?.instrument?.state?.isEmpty == false
+                  && (savedTrack?.inserts.isEmpty ?? true || savedTrack?.inserts.last?.state?.isEmpty == false),
+                  "instrumento \(savedTrack?.instrument?.state?.count ?? 0) bytes, efecto \(savedTrack?.inserts.last?.state?.count ?? 0) bytes")
+
+            // Exportar: la mezcla tiene que incluir el sonido del VST3 (render sin conexión).
+            let notes = pitches.enumerated().map { i, p in
+                MIDINote(pitch: Int(p), velocity: 120, start: Double(i) * 0.4, duration: 0.3)
+            }
+            session.edit { $0.addMIDIClip(MIDIClip(name: "Prueba VST3", start: 0, duration: 2, notes: notes), toTrack: trackID) }
+            let masterBefore = session.project.masterVolumeDB
+            session.edit(undoable: false) { p in
+                p.masterVolumeDB = 0
+                for i in p.tracks.indices where p.tracks[i].id != trackID { p.tracks[i].isMuted = true }
+            }
+            session.exportMix()
+            let exported = await waitUntil(120) { session.exportProgress == nil && session.lastExportURL != nil }
+            session.edit(undoable: false) { $0.masterVolumeDB = masterBefore }
+            var exportPeak: Float = 0
+            if exported, let url = session.lastExportURL, let file = try? AVAudioFile(forReading: url),
+               let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(min(file.length, 48_000 * 3))) {
+                try? file.read(into: buffer)
+                if let data = buffer.floatChannelData {
+                    for c in 0..<Int(buffer.format.channelCount) {
+                        for i in 0..<Int(buffer.frameLength) { exportPeak = max(exportPeak, abs(data[c][i])) }
+                    }
+                }
+                try? FileManager.default.removeItem(at: url)
+            }
+            let exportDiag = session.audio.pluginUnit(trackID: trackID, pluginID: ref.id).map { WSVST3Host.diagnostics(for: $0.auAudioUnit) } ?? [:]
+            check("La exportación incluye el VST3", exported && exportPeak > 0.001, String(format: "pico %.3f ", exportPeak) + "\(exportDiag)")
+            session.edit(undoable: false) { p in for i in p.tracks.indices { p.tracks[i].isMuted = false } }
+
+            // MT-PowerDrumKit: muestra una pantalla de donación y suena después de tocar «INICIO».
+            if let drums = instruments.first(where: { $0.name.localizedCaseInsensitiveContains("PowerDrumKit") }) {
+                session.addTrack(role: .instrument)
+                session.pluginPicker = nil
+                guard let drumTrack = session.selectedTrackID else { return }
+                session.pick(drums, for: PluginPickerRequest(trackID: drumTrack, kind: .instruments))
+                guard let drumRef = session.project.tracks.first(where: { $0.id == drumTrack })?.instrument else { return }
+                _ = await waitUntil(30) { PluginWindowManager.shared.controller(for: drumRef.id)?.didFinishLoading == true }
+                await wait(2)
+                if let window = PluginWindowManager.shared.controller(for: drumRef.id)?.window {
+                    // Botón «INICIO», abajo a la derecha de la ventana del plugin (945×582).
+                    let content = window.contentLayoutRect
+                    await click(window, at: NSPoint(x: content.minX + 870, y: content.minY + 42))
+                    await wait(1.5)
+                    await snapshot("vst3-batería-inicio")
+                    PluginWindowManager.shared.controller(for: drumRef.id)?.close()
+                }
+                session.selectedTrackID = drumTrack
+                session.refreshLiveMIDI()
+                await wait(0.5)
+                var drumPeak: Float = 0
+                for pitch: UInt8 in [36, 38, 42, 36, 38] {
+                    LiveMIDIRouter.shared.handle(RawMIDI(status: 0x90, data1: pitch, data2: 120), hostTime: mach_absolute_time())
+                    for _ in 0..<6 {
+                        await wait(0.05)
+                        drumPeak = max(drumPeak, session.audio.meters.read(drumTrack))
+                    }
+                    LiveMIDIRouter.shared.handle(RawMIDI(status: 0x80, data1: pitch, data2: 0), hostTime: mach_absolute_time())
+                }
+                check("MT-PowerDrumKit (VST3) suena después de «INICIO»", drumPeak > 0.001, String(format: "pico %.3f", drumPeak))
+            }
+        }
+
+        func notes_append(_ s: String) { notes.append(s.trimmingCharacters(in: .whitespacesAndNewlines)) }
+
+        func finish() {
+            let url = app.session?.url
+            app.closeSession()
+            if let url, url.lastPathComponent.hasPrefix("Prueba automática DAW") {
+                try? FileManager.default.removeItem(at: url)
+            }
+            let failed = results.filter { ($0["ok"] as? Bool) != true }.count
+            let report: [String: Any] = ["passed": results.count - failed, "failed": failed, "results": results, "notes": notes]
+            if let data = try? JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys]) {
+                try? data.write(to: out.appendingPathComponent("report.json"))
+            }
+            NSApp.terminate(nil)
+        }
+    }
+}
+
+private extension Process {
+    static func run(_ path: String, _ args: [String]) -> String? {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: path)
+        p.arguments = args
+        let pipe = Pipe()
+        p.standardOutput = pipe
+        do { try p.run() } catch { return nil }
+        p.waitUntilExit()
+        return String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8)
+    }
+}
+#endif

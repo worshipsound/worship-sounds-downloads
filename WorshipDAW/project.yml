@@ -25,6 +25,8 @@ targets:
     platform: iOS
     sources:
       - path: App
+        excludes:
+          - "VST3/**"
     dependencies:
       - package: WorshipDAWCore
     info:
@@ -57,6 +59,7 @@ targets:
         PRODUCT_NAME: Worship DAW
         PRODUCT_BUNDLE_IDENTIFIER: com.worshipsounds.daw
         TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_OBJC_BRIDGING_HEADER: App/WorshipDAW-Bridging-Header.h
     scheme: {}
 
   WorshipDAW-macOS:
@@ -64,6 +67,13 @@ targets:
     platform: macOS
     sources:
       - path: App
+      # VST3 SDK de Steinberg (MIT), solo lo necesario para alojar plugins VST3. Ver ThirdParty/vst3sdk.
+      - path: ThirdParty/vst3sdk
+        compilerFlags: "-w"
+        excludes:
+          - "README-WorshipDAW.md"
+          - "pluginterfaces/LICENSE.txt"
+          - "pluginterfaces/README.md"
     dependencies:
       - package: WorshipDAWCore
     info:
@@ -81,6 +91,15 @@ targets:
         PRODUCT_NAME: Worship DAW
         PRODUCT_BUNDLE_IDENTIFIER: com.worshipsounds.daw
         CODE_SIGN_ENTITLEMENTS: Support/WorshipDAW-macOS.entitlements
+        SWIFT_OBJC_BRIDGING_HEADER: App/WorshipDAW-Bridging-Header.h
+        HEADER_SEARCH_PATHS: ["$(SRCROOT)/ThirdParty/vst3sdk"]
+        CLANG_CXX_LANGUAGE_STANDARD: c++17
+        CLANG_ENABLE_OBJC_ARC: YES
+        GCC_PREPROCESSOR_DEFINITIONS: ["$(inherited)", "RELEASE=1"]
         ENABLE_HARDENED_RUNTIME: YES
         COMBINE_HIDPI_IMAGES: YES
+      configs:
+        Release:
+          # Sin el permiso de depuración (get-task-allow): Apple lo rechaza al notarizar.
+          CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
     scheme: {}

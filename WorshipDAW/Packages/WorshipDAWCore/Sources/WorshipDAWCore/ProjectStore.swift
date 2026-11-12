@@ -87,6 +87,9 @@ public struct ProjectStore: Sendable {
         return try decoder.decode(Project.self, from: data)
     }
 
+    /// Nombre de archivo seguro (sin / : ? etc.) a partir de un nombre libre.
+    public static func safeFileName(_ name: String) -> String { sanitize(name) }
+
     static func sanitize(_ name: String) -> String {
         let invalid = CharacterSet(charactersIn: "/\\:?%*|\"<>")
         let cleaned = name.components(separatedBy: invalid).joined(separator: "-")

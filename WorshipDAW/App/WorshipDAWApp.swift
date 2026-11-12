@@ -1,7 +1,9 @@
 import SwiftUI
 import WorshipDAWCore
+#if os(macOS)
+import AppKit
+#endif
 
-@main
 struct WorshipDAWApp: App {
     @State private var app = AppModel()
 
@@ -22,13 +24,16 @@ struct WorshipDAWApp: App {
                     .disabled(app.session?.canRedo != true)
             }
             CommandGroup(after: .newItem) {
-                Button("Importar audio…") {
+                Button("Importar audio o MIDI…") {
                     NotificationCenter.default.post(name: .worshipImportAudio, object: nil)
                 }
                 .keyboardShortcut("i", modifiers: .command)
                 .disabled(app.session == nil)
                 Button("Renderizar mezcla (WAV)…") { app.session?.exportMix() }
                     .keyboardShortcut("r", modifiers: [.command, .option])
+                    .disabled(app.session == nil)
+                Button("Exportar MIDI…") { app.session?.exportSelectedMIDI() }
+                    .keyboardShortcut("e", modifiers: [.command, .option])
                     .disabled(app.session == nil)
                 Button("Guardar proyecto") { app.session?.saveNow() }
                     .keyboardShortcut("s", modifiers: .command)
@@ -76,6 +81,16 @@ struct WorshipDAWApp: App {
                     .disabled(app.session == nil)
                 Button("Insertar pista de instrumento (MIDI)") { app.session?.addTrack(role: .instrument) }
                     .keyboardShortcut("t", modifiers: [.command, .shift])
+                    .disabled(app.session == nil)
+                Button("Insertar pista de envío (reverb, delay…)") { app.session?.addTrack(role: .bus) }
+                    .keyboardShortcut("t", modifiers: [.command, .option])
+                    .disabled(app.session == nil)
+                Button("Enviar la pista seleccionada a una pista de envío nueva") {
+                    if let s = app.session, let id = s.selectedTrackID { s.createSendTrack(from: id) }
+                }
+                .disabled(app.session?.selectedTrackID == nil)
+                Divider()
+                Button("Agregar plugin al master…") { app.session?.chooseMasterInsert() }
                     .disabled(app.session == nil)
                 Button("Armar / desarmar pista seleccionada") {
                     if let s = app.session, let id = s.selectedTrackID { s.updateTrack(id) { $0.isArmed.toggle() } }
@@ -127,7 +142,18 @@ struct RootView: View {
             Text(app.errorMessage ?? "")
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase != .active { app.session?.saveNow() }
+            // Al pasar a segundo plano se guarda de inmediato; al perder el foco (p. ej. al usar la ventana
+            // de un plugin), basta con el autoguardado en segundo plano.
+            switch phase {
+            case .background: app.session?.saveNow()
+            case .inactive: app.session?.scheduleSave()
+            default: break
+            }
         }
+        #if os(macOS)
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
+            app.session?.saveNow()
+        }
+        #endif
     }
 }

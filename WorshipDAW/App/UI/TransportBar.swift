@@ -197,8 +197,48 @@ struct SongSettingsForm: View {
     }
 }
 
+/// Indicador MIDI: muestra si hay controladores conectados y parpadea cuando llega un mensaje.
+struct MIDIStatusButton: View {
+    let midi: MIDIManager
+    var size: CGFloat = 30
+    @State private var lit = false
+    @State private var dimTask: Task<Void, Never>?
+
+    var body: some View {
+        let names = midi.enabledSourceNames
+        Button {
+            NotificationCenter.default.post(name: .worshipShowPreferences, object: nil)
+        } label: {
+            Image(systemName: "pianokeys")
+                .font(.system(size: size * 0.42, weight: .semibold))
+                .foregroundStyle(lit ? Theme.accent2 : (names.isEmpty ? Theme.textTertiary : Theme.textPrimary.opacity(0.85)))
+                .frame(width: size, height: size)
+                .background(RoundedRectangle(cornerRadius: 8).fill(lit ? Theme.accent2.opacity(0.22) : Color.white.opacity(0.05)))
+                .overlay(alignment: .topTrailing) {
+                    Circle()
+                        .fill(names.isEmpty ? Theme.textTertiary : Theme.accent2)
+                        .frame(width: 6, height: 6)
+                        .padding(3)
+                }
+        }
+        .buttonStyle(.plain)
+        .help(names.isEmpty
+              ? "MIDI: no hay controladores conectados"
+              : "MIDI: \(names.joined(separator: ", ")). Se enciende cuando recibe notas o controles.")
+        .onChange(of: midi.activityCount) { _, _ in
+            lit = true
+            dimTask?.cancel()
+            dimTask = Task {
+                try? await Task.sleep(for: .milliseconds(140))
+                if !Task.isCancelled { lit = false }
+            }
+        }
+    }
+}
+
 struct TransportBar: View {
     @Bindable var session: Session
+    let midi: MIDIManager
     @Binding var showMixer: Bool
     @Binding var showInspector: Bool
     var onClose: () -> Void
@@ -223,7 +263,7 @@ struct TransportBar: View {
                     .foregroundStyle(Theme.textSecondary)
                     .lineLimit(1)
             }
-            .frame(minWidth: 120, maxWidth: 220, alignment: .leading)
+            .frame(minWidth: 90, maxWidth: 220, alignment: .leading)
             SongInfoChips(session: session)
             Spacer(minLength: 8)
             TransportControls(session: session)
@@ -234,14 +274,15 @@ struct TransportBar: View {
                     .disabled(!session.canUndo)
                     .help("Deshacer (⌘Z)")
                 TransportButton(systemName: "square.and.arrow.down", size: 30, action: onImport)
-                    .help("Importar audio (⌘I)")
+                    .help("Importar audio o MIDI (⌘I)")
                 exportButton
                 TransportButton(systemName: "gearshape", size: 30) {
                     NotificationCenter.default.post(name: .worshipShowPreferences, object: nil)
                 }
                 .help("Preferencias: audio y MIDI (⌘,)")
+                MIDIStatusButton(midi: midi)
                 TransportButton(systemName: "slider.vertical.3", isActive: showMixer, tint: Theme.accent, size: 30) {
-                    withAnimation(.snappy) { showMixer.toggle() }
+                    showMixer.toggle()
                 }
                 .help("Mezclador (⌘M)")
                 TransportButton(systemName: "sidebar.right", isActive: showInspector, tint: Theme.accent, size: 30) {
@@ -307,7 +348,7 @@ struct CompactTransportBar: View {
                 }
                 Spacer()
                 Menu {
-                    Button { onImport() } label: { Label("Importar audio", systemImage: "square.and.arrow.down") }
+                    Button { onImport() } label: { Label("Importar audio o MIDI", systemImage: "square.and.arrow.down") }
                     Button { session.exportMix() } label: { Label("Exportar mezcla", systemImage: "square.and.arrow.up") }
                     if let url = session.lastExportURL {
                         ShareLink(item: url) { Label("Compartir última mezcla", systemImage: "paperplane") }

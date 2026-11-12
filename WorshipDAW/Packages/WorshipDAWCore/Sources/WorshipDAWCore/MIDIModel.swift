@@ -161,6 +161,27 @@ public extension Project {
         }
     }
 
+    /// Mueve el borde izquierdo de un ítem MIDI (como recortar el principio en REAPER).
+    /// Las notas quedan en su lugar en la canción: al recortar se quitan las que empiezan antes del nuevo inicio;
+    /// al alargar hacia la izquierda se agrega espacio vacío.
+    mutating func trimMIDIClipStart(_ id: UUID, to newStart: TimeInterval, minimumLength: TimeInterval = 0.05) {
+        guard let loc = midiClipLocation(id) else { return }
+        var clip = tracks[loc.track].midiClips[loc.clip]
+        let start = min(max(0, newStart), clip.end - minimumLength)
+        let delta = start - clip.start
+        guard abs(delta) > 1e-9 else { return }
+        clip.notes = clip.notes.compactMap { n in
+            guard n.start >= delta - 1e-9 else { return nil }
+            var moved = n
+            moved.start = max(0, n.start - delta)
+            return moved
+        }
+        clip.start = start
+        clip.duration -= delta
+        tracks[loc.track].midiClips[loc.clip] = clip
+        tracks[loc.track].midiClips.sort { $0.start < $1.start }
+    }
+
     @discardableResult
     mutating func duplicateMIDIClip(_ id: UUID) -> UUID? {
         guard let loc = midiClipLocation(id) else { return nil }

@@ -8,5 +8,13 @@
 	<!-- Cargar plugins AU de terceros (incluidos Worship Sounds) dentro del proceso -->
 	<key>com.apple.security.cs.disable-library-validation</key>
 	<true/>
+	<!-- Plugins protegidos con iLok/PACE (soothe2, spiff, VocAlign…) descifran su código en memoria al cargarse:
+	     sin estos permisos macOS cierra la app ("Code Signature Invalid"). Es lo que usan los DAW comerciales. -->
+	<key>com.apple.security.cs.allow-unsigned-executable-memory</key>
+	<true/>
+	<key>com.apple.security.cs.disable-executable-page-protection</key>
+	<true/>
+	<key>com.apple.security.cs.allow-jit</key>
+	<true/>
 </dict>
 </plist>

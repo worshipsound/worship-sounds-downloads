@@ -181,12 +181,14 @@ final class WaveformCache {
         let audioURL = ProjectStore.audioDirectory(of: projectURL).appendingPathComponent(fileName)
         let peaksURL = ProjectStore.peaksDirectory(of: projectURL).appendingPathComponent(fileName + ".peaks")
         Task.detached(priority: .utility) {
-            var result: WaveformPeaks?
+            let result: WaveformPeaks?
             if let stored = try? WaveformPeaks.read(from: peaksURL, sampleRate: sampleRate), !stored.peaks.isEmpty {
                 result = stored
             } else if let computed = try? WaveformPeaks.compute(from: audioURL) {
                 try? computed.write(to: peaksURL)
                 result = computed
+            } else {
+                result = nil
             }
             await MainActor.run {
                 self.loading.remove(fileName)

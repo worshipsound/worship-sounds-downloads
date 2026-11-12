@@ -1,3 +1,4 @@
+import Observation
 import SwiftUI
 import WorshipDAWCore
 #if os(macOS)
@@ -36,18 +37,56 @@ struct TrackHeaderView: View {
                             .font(.system(size: 10))
                             .foregroundStyle(track.color.color)
                     }
+                    if track.isBus {
+                        Image(systemName: "arrow.triangle.branch")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(track.color.color)
+                            .help("Pista de envío")
+                    }
                     Text(track.name)
                         .font(.system(size: compact ? 12 : 13, weight: .semibold, design: .rounded))
                         .foregroundStyle(isSelected ? Theme.textPrimary : Theme.textPrimary.opacity(0.82))
                         .lineLimit(1)
                     Spacer(minLength: 0)
-                    if !track.inserts.isEmpty && !compact {
-                        Text("FX \(track.inserts.count)")
-                            .font(.system(size: 9, weight: .bold, design: .rounded))
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 2)
-                            .background(Capsule().fill(Theme.accent.opacity(0.2)))
-                            .foregroundStyle(Theme.accent)
+                    if track.isInstrument && !compact {
+                        // Instrumento de la pista MIDI: clic para abrir su interfaz.
+                        Button {
+                            if let ref = track.instrument { session.openPlugin(ref, trackID: track.id) }
+                            else { session.chooseInstrument(for: track.id) }
+                        } label: {
+                            Text(track.instrument?.name ?? "Instrumento…")
+                                .font(.system(size: 9, weight: .bold, design: .rounded))
+                                .lineLimit(1)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(Capsule().fill(track.color.color.opacity(0.25)))
+                                .foregroundStyle(Theme.textPrimary)
+                                .frame(maxWidth: 84, alignment: .trailing)
+                        }
+                        .buttonStyle(.plain)
+                        .help("Abrir el instrumento (clic derecho para cambiarlo)")
+                        .contextMenu {
+                            Button("Cambiar instrumento…") { session.chooseInstrument(for: track.id) }
+                        }
+                    }
+                    if !compact {
+                        // Plugins de la pista, sin tener que abrir el mezclador.
+                        Menu {
+                            PluginMenuItems(session: session, track: track)
+                        } label: {
+                            Text(track.inserts.isEmpty ? "FX" : "FX \(track.inserts.count)")
+                                .font(.system(size: 9, weight: .bold, design: .rounded))
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 2)
+                                .background(Capsule().fill(track.inserts.isEmpty ? Color.white.opacity(0.06) : Theme.accent.opacity(0.2)))
+                                .foregroundStyle(track.inserts.isEmpty ? Theme.textTertiary : Theme.accent)
+                                .contentShape(Rectangle())
+                        }
+                        .menuStyle(.button)
+                        .buttonStyle(.plain)
+                        .menuIndicator(.hidden)
+                        .fixedSize()
+                        .help("Plugins de la pista")
                     }
                 }
                 HStack(spacing: 4) {
@@ -61,11 +100,8 @@ struct TrackHeaderView: View {
                         session.updateTrack(track.id) { $0.isArmed.toggle() }
                     }
                     .contextMenu { TrackInputMenu(session: session, track: track) }
-                    if track.isArmed && track.monitor != .off {
-                        Image(systemName: "speaker.wave.2.fill")
-                            .font(.system(size: 9, weight: .bold))
-                            .foregroundStyle(Theme.solo)
-                            .help("Monitoreo: \(track.monitor.displayName)")
+                    if !track.isInstrument && !track.isBus {
+                        MonitorButton(session: session, track: track, size: 22)
                     }
                     if track.isArmed {
                         Text(track.isInstrument ? "MIDI" : track.input.shortName)
@@ -88,7 +124,7 @@ struct TrackHeaderView: View {
                             .frame(width: 34, alignment: .trailing)
                     }
                 }
-                TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !(session.isPlaying || session.isRecording))) { _ in
+                TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !session.metersRunning)) { _ in
                     MiniMeter(level: session.audio.meters.read(track.id))
                 }
             }
@@ -104,6 +140,7 @@ struct TrackHeaderView: View {
             onShowInspector()
         }
         .onTapGesture {
+            endTextEditing()
             session.selectedTrackID = track.id
         }
         .contextMenu {
@@ -120,6 +157,21 @@ struct TrackHeaderView: View {
                 Button { session.createMIDIClip(on: track.id) } label: {
                     Label("Nuevo ítem MIDI en el cursor", systemImage: "pianokeys")
                 }
+                Button { session.exportMIDI(trackID: track.id) } label: {
+                    Label("Exportar MIDI de la pista…", systemImage: "square.and.arrow.up")
+                }
+                .disabled(track.midiClips.allSatisfy { $0.notes.isEmpty })
+            }
+            Menu {
+                PluginMenuItems(session: session, track: track)
+            } label: { Label("Plugins", systemImage: "puzzlepiece.extension") }
+            Menu {
+                SendTargetsMenu(session: session, track: track)
+            } label: { Label("Envíos (\(track.sends.count))", systemImage: "arrow.triangle.branch") }
+            if track.isBus {
+                Menu {
+                    ReceiveFromMenu(session: session, bus: track)
+                } label: { Label("Adherir pistas (recibe de)", systemImage: "arrow.triangle.merge") }
             }
             Button { onShowInspector() } label: { Label("Inspector", systemImage: "slider.horizontal.3") }
             Divider()
@@ -137,13 +189,22 @@ struct TrackHeaderView: View {
 
 // MARK: - Carril de pista
 
-struct TrackLaneView: View {
+struct TrackLaneView: View, Equatable {
     @Bindable var session: Session
     let track: Track
     let trackIndex: Int
     let trackHeight: CGFloat
     let visibleStart: Double
     let visibleEnd: Double
+    let sampleRate: Double
+    let viewport: ArrangementViewport
+
+    /// Un carril solo se redibuja si cambió su pista o el bloque visible (no al mover faders de otras pistas).
+    nonisolated static func == (lhs: TrackLaneView, rhs: TrackLaneView) -> Bool {
+        lhs.track == rhs.track && lhs.trackIndex == rhs.trackIndex && lhs.trackHeight == rhs.trackHeight
+            && lhs.visibleStart == rhs.visibleStart && lhs.visibleEnd == rhs.visibleEnd
+            && lhs.sampleRate == rhs.sampleRate
+    }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -156,10 +217,13 @@ struct TrackLaneView: View {
                     }
                 }
                 .onTapGesture(coordinateSpace: .local) { location in
+                    endTextEditing()
                     session.selectedTrackID = track.id
                     session.selectedClipID = nil
                     session.seek(to: session.snap(Double(location.x) / session.pixelsPerSecond))
                 }
+            LiveRecordingOverlay(session: session, trackID: track.id, isInstrument: track.isInstrument,
+                                 trackHeight: trackHeight, tint: track.color.color)
             ForEach(track.midiClips) { clip in
                 if clip.end >= visibleStart - 1 && clip.start <= visibleEnd + 1 {
                     MIDIClipView(session: session, clip: clip, track: track, trackIndex: trackIndex, trackHeight: trackHeight)
@@ -168,7 +232,8 @@ struct TrackLaneView: View {
             ForEach(track.clips) { clip in
                 if clip.end >= visibleStart - 1 && clip.start <= visibleEnd + 1 {
                     ClipView(session: session, clip: clip, track: track, trackIndex: trackIndex,
-                             trackHeight: trackHeight, visibleStart: visibleStart, visibleEnd: visibleEnd)
+                             trackHeight: trackHeight, visibleStart: visibleStart, visibleEnd: visibleEnd,
+                             sampleRate: sampleRate, viewport: viewport)
                 }
             }
         }
@@ -185,6 +250,8 @@ struct ClipView: View {
     let trackHeight: CGFloat
     let visibleStart: Double
     let visibleEnd: Double
+    let sampleRate: Double
+    let viewport: ArrangementViewport
 
     @State private var moveDelta: Double = 0
     @State private var laneDelta: Int = 0
@@ -225,20 +292,13 @@ struct ClipView: View {
 
             if visX1 > visX0 {
                 WaveformView(session: session, fileName: clip.fileName, sourceOffset: previewOffset + Double(visX0) / pps,
-                             pps: pps, tint: tint)
+                             pps: pps, tint: tint, sampleRate: sampleRate)
                     .frame(width: visX1 - visX0, height: height - 18)
                     .offset(x: visX0, y: 16)
                     .allowsHitTesting(false)
             }
 
-            Text(clip.name)
-                .font(.system(size: 10, weight: .semibold, design: .rounded))
-                .foregroundStyle(Color.white.opacity(0.9))
-                .lineLimit(1)
-                .padding(.horizontal, 6)
-                .padding(.top, 3)
-                .frame(maxWidth: max(0, min(width, visX1) - visX0), alignment: .leading)
-                .offset(x: visX0)
+            ClipNameLabel(viewport: viewport, name: clip.name, clipX: clipX, clipWidth: width)
 
             RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .strokeBorder(isSelected ? Color.white.opacity(0.9) : tint.opacity(0.55), lineWidth: isSelected ? 1.5 : 1)
@@ -250,6 +310,7 @@ struct ClipView: View {
         .shadow(color: isDragging ? .black.opacity(0.5) : .clear, radius: 8, y: 4)
         .contentShape(Rectangle())
         .onTapGesture {
+            endTextEditing()
             session.selectedClipID = clip.id
             session.selectedTrackID = track.id
         }
@@ -344,6 +405,93 @@ struct ClipView: View {
     }
 }
 
+/// Toma en curso dibujada en vivo: región roja que crece con el cursor y, en pistas MIDI, las notas que vas tocando.
+struct LiveRecordingOverlay: View {
+    let session: Session
+    let trackID: UUID
+    let isInstrument: Bool
+    let trackHeight: CGFloat
+    let tint: Color
+
+    var body: some View {
+        if let live = session.liveRecording,
+           isInstrument ? live.midiTrackIDs.contains(trackID) : live.audioTrackIDs.contains(trackID) {
+            let pps = session.pixelsPerSecond
+            let elapsed = max(0, session.playhead - live.start)
+            let width = max(2, CGFloat(elapsed * pps))
+            let height = trackHeight - 8
+            ZStack(alignment: .topLeading) {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(Theme.record.opacity(0.18))
+                if isInstrument {
+                    let notes = live.notes
+                    Canvas { ctx, size in
+                        guard !notes.isEmpty else { return }
+                        let lo = notes.map(\.pitch).min() ?? 48
+                        let hi = max(notes.map(\.pitch).max() ?? 72, lo + 11)
+                        let rowH = max(1.5, (size.height - 20) / CGFloat(hi - lo + 1))
+                        for n in notes {
+                            let x = CGFloat(n.start * pps)
+                            guard x < size.width else { continue }
+                            let w = max(2, min(CGFloat(n.duration * pps), size.width - x))
+                            let y = 16 + CGFloat(hi - n.pitch) * rowH
+                            ctx.fill(Path(roundedRect: CGRect(x: x, y: y, width: w, height: max(1.5, rowH - 0.5)), cornerRadius: 1),
+                                     with: .color(tint.opacity(0.45 + 0.55 * Double(n.velocity) / 127)))
+                        }
+                    }
+                }
+                HStack(spacing: 4) {
+                    Circle().fill(Theme.record).frame(width: 6, height: 6)
+                    Text(isInstrument ? "Grabando MIDI · \(live.notes.count) notas" : "Grabando…")
+                        .font(.system(size: 10, weight: .semibold, design: .rounded))
+                        .lineLimit(1)
+                }
+                .foregroundStyle(Color.white.opacity(0.9))
+                .padding(.horizontal, 6)
+                .padding(.top, 3)
+                .frame(width: width, alignment: .leading)
+                .clipped()
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(Theme.record.opacity(0.8), lineWidth: 1)
+            }
+            .frame(width: width, height: height)
+            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .offset(x: CGFloat(live.start * pps), y: 4)
+            .allowsHitTesting(false)
+            .zIndex(5)
+        }
+    }
+}
+
+/// Nombre del clip, pegado al borde izquierdo visible aunque el clip empiece fuera de pantalla.
+/// Es lo único del clip que sigue el desplazamiento píxel a píxel.
+struct ClipNameLabel: View {
+    let viewport: ArrangementViewport
+    let name: String
+    let clipX: CGFloat
+    let clipWidth: CGFloat
+
+    var body: some View {
+        let x0 = min(max(0, viewport.minX - clipX), max(0, clipWidth - 24))
+        Text(name)
+            .font(.system(size: 10, weight: .semibold, design: .rounded))
+            .foregroundStyle(Color.white.opacity(0.9))
+            .lineLimit(1)
+            .padding(.horizontal, 6)
+            .padding(.top, 3)
+            .frame(maxWidth: max(0, clipWidth - x0), alignment: .leading)
+            .offset(x: x0)
+            .allowsHitTesting(false)
+    }
+}
+
+/// Desplazamiento horizontal exacto del arreglo (lo leen solo las vistas que deben seguirlo).
+@Observable
+@MainActor
+final class ArrangementViewport {
+    var minX: CGFloat = 0
+}
+
 // MARK: - Forma de onda
 
 struct WaveformView: View {
@@ -353,10 +501,11 @@ struct WaveformView: View {
     let sourceOffset: Double
     let pps: Double
     let tint: Color
+    let sampleRate: Double
 
     var body: some View {
         let _ = session.waveformRevision
-        let peaks = session.waveforms.peaks(for: fileName, projectURL: session.url, sampleRate: session.project.sampleRate)
+        let peaks = session.waveforms.peaks(for: fileName, projectURL: session.url, sampleRate: sampleRate)
         Canvas { ctx, size in
             guard let peaks else { return }
             let mid = size.height / 2
@@ -459,6 +608,8 @@ struct MIDIClipView: View {
     @State private var moveDelta: Double = 0
     @State private var laneDelta = 0
     @State private var isDragging = false
+    @State private var trimDelta: Double = 0
+    @State private var trimStartDelta: Double = 0
 
     private var isSelected: Bool { session.selectedClipID == clip.id }
     private var pps: Double { session.pixelsPerSecond }
@@ -471,10 +622,67 @@ struct MIDIClipView: View {
         #endif
     }
 
+    /// Borde izquierdo: arrastrar para recortar o alargar el principio (las notas no se mueven en la canción).
+    private var leadingTrimHandle: some View {
+        Rectangle()
+            .fill(Color.white.opacity(0.001))
+            .frame(width: 12)
+            .overlay(Capsule().fill(Color.white.opacity(0.9)).frame(width: 3, height: 22))
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                    .onChanged { g in
+                        let minimum = session.project.timeline.secondsPerBeat / 4
+                        let start = session.snap(clip.start + Double(g.translation.width) / pps)
+                        trimStartDelta = min(max(0, start), clip.end - minimum) - clip.start
+                    }
+                    .onEnded { _ in
+                        let start = clip.start + trimStartDelta
+                        trimStartDelta = 0
+                        session.trimMIDIClipStart(clip.id, to: start)
+                    }
+            )
+            #if os(macOS)
+            .onHover { inside in
+                if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
+            }
+            #endif
+            .help("Arrastra para recortar o alargar el principio del ítem")
+    }
+
+    /// Borde derecho: arrastrar para alargar o acortar el ítem (ajusta a la grilla).
+    private var trimHandle: some View {
+        Rectangle()
+            .fill(Color.white.opacity(0.001))
+            .frame(width: 12)
+            .overlay(Capsule().fill(Color.white.opacity(0.9)).frame(width: 3, height: 22))
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                    .onChanged { g in
+                        let minimum = session.project.timeline.secondsPerBeat / 4
+                        let end = session.snap(clip.end + Double(g.translation.width) / pps)
+                        trimDelta = max(clip.start + minimum, end) - clip.end
+                    }
+                    .onEnded { _ in
+                        let duration = clip.duration + trimDelta
+                        trimDelta = 0
+                        session.resizeMIDIClip(clip.id, to: duration)
+                    }
+            )
+            #if os(macOS)
+            .onHover { inside in
+                if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
+            }
+            #endif
+            .help("Arrastra para alargar o acortar el ítem")
+    }
+
     var body: some View {
-        let width = max(3, CGFloat(clip.duration * pps))
+        let width = max(3, CGFloat((clip.duration + trimDelta - trimStartDelta) * pps))
         let height = trackHeight - 8
         let tint = track.color.color
+        let noteShift = CGFloat(trimStartDelta * pps)
         ZStack(alignment: .topLeading) {
             RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .fill(tint.opacity(isSelected ? 0.34 : 0.18))
@@ -484,7 +692,8 @@ struct MIDIClipView: View {
                 let rows = CGFloat(range.upperBound - range.lowerBound + 1)
                 let rowH = max(1.5, (size.height - 20) / rows)
                 for n in clip.notes {
-                    let x = CGFloat(n.start * pps)
+                    let x = CGFloat(n.start * pps) - noteShift
+                    guard x + CGFloat(n.duration * pps) > 0 else { continue }
                     guard x < size.width else { continue }
                     let w = max(2, min(CGFloat(n.duration * pps), size.width - x))
                     let y = 16 + CGFloat(range.upperBound - n.pitch) * rowH
@@ -506,20 +715,26 @@ struct MIDIClipView: View {
         .frame(width: width, height: height)
         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         .contentShape(Rectangle())
+        .overlay(alignment: .leading) { if isSelected { leadingTrimHandle } }
+        .overlay(alignment: .trailing) { if isSelected { trimHandle } }
         .onTapGesture(count: 2) {
             // Doble clic: abrir en el editor MIDI (como en REAPER).
-            session.selectedClipID = clip.id
-            session.editingMIDIClipID = clip.id
+            session.openMIDIEditor(clip.id)
         }
         .onTapGesture {
+            endTextEditing()
             session.selectedClipID = clip.id
             session.selectedTrackID = track.id
         }
         .gesture(canDirectDrag ? moveGesture : nil)
         .contextMenu {
-            Button { session.editingMIDIClipID = clip.id } label: {
+            Button { session.openMIDIEditor(clip.id) } label: {
                 Label("Abrir en el editor MIDI", systemImage: "pianokeys")
             }
+            Button { session.exportMIDI(clipID: clip.id) } label: {
+                Label("Exportar MIDI…", systemImage: "square.and.arrow.up")
+            }
+            .disabled(clip.notes.isEmpty)
             Button { session.selectedClipID = clip.id; session.duplicateSelection() } label: {
                 Label("Duplicar", systemImage: "plus.square.on.square")
             }
@@ -528,7 +743,7 @@ struct MIDIClipView: View {
                 Label("Eliminar", systemImage: "trash")
             }
         }
-        .offset(x: CGFloat((clip.start + moveDelta) * pps), y: 4 + CGFloat(laneDelta) * trackHeight)
+        .offset(x: CGFloat((clip.start + moveDelta + trimStartDelta) * pps), y: 4 + CGFloat(laneDelta) * trackHeight)
         .zIndex(isDragging ? 10 : 0)
     }
 

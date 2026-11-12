@@ -96,6 +96,8 @@ final class MIDIManager {
     private(set) var sources: [MIDISource] = []
     private(set) var mappings: [MIDIMapping] = []
     private(set) var lastMessage: MIDIMessage?
+    /// Sube con cada mensaje recibido: enciende el indicador MIDI de la barra de transporte.
+    private(set) var activityCount = 0
     private var storedLearning: MIDITarget?
     /// Si no es nil, el próximo CC/nota recibido se asigna a este destino (y no suena en el instrumento).
     var learning: MIDITarget? {
@@ -195,8 +197,12 @@ final class MIDIManager {
         }
     }
 
+    /// Nombres de los controladores conectados y activos.
+    var enabledSourceNames: [String] { sources.filter(\.isEnabled).map(\.name) }
+
     private func handle(_ message: MIDIMessage) {
         lastMessage = message
+        activityCount &+= 1
         if let target = learning {
             // Ignorar el "soltar" de un botón (valor 0) mientras se aprende.
             guard message.value > 0 || message.kind == .pitchBend else { return }
@@ -219,8 +225,12 @@ final class MIDIManager {
 
     nonisolated private static func makeNotifyBlock(_ refresh: @escaping @MainActor () -> Void) -> MIDINotifyBlock {
         { notification in
-            if notification.pointee.messageID == .msgSetupChanged {
+            // Conectar o desconectar un controlador (USB, Bluetooth, red) actualiza la lista al instante.
+            switch notification.pointee.messageID {
+            case .msgSetupChanged, .msgObjectAdded, .msgObjectRemoved:
                 DispatchQueue.main.async { MainActor.assumeIsolated { refresh() } }
+            default:
+                break
             }
         }
     }

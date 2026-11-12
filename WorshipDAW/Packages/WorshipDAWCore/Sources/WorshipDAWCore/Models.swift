@@ -148,12 +148,15 @@ public enum TrackRole: String, Codable, CaseIterable, Sendable {
     case guide
     /// Pista MIDI con un instrumento virtual (AU), como una pista con VSTi en REAPER.
     case instrument
+    /// Pista de envío (bus): recibe envíos de otras pistas y les aplica sus efectos (reverb, delay…).
+    case bus
 
     public var displayName: String {
         switch self {
         case .audio: "Audio"
         case .guide: "Guía"
         case .instrument: "Instrumento (MIDI)"
+        case .bus: "Envío (bus)"
         }
     }
 }
@@ -264,6 +267,8 @@ public struct Track: Identifiable, Codable, Hashable, Sendable {
     public var instrument: PluginRef?
     public var midiClips: [MIDIClip]
     public var clips: [Clip]
+    /// Envíos a otras pistas (como los "sends" de REAPER).
+    public var sends: [TrackSend] = []
 
     public init(id: UUID = UUID(), name: String, color: TrackColor = .violet, role: TrackRole = .audio,
                 volumeDB: Double = 0, pan: Double = 0, isMuted: Bool = false, isSolo: Bool = false,
@@ -294,6 +299,7 @@ public struct Track: Identifiable, Codable, Hashable, Sendable {
     }
 
     public var isInstrument: Bool { role == .instrument }
+    public var isBus: Bool { role == .bus }
 }
 
 extension Track {
@@ -316,6 +322,7 @@ extension Track {
         clips = try c.decodeIfPresent([Clip].self, forKey: .clips) ?? []
         instrument = try c.decodeIfPresent(PluginRef.self, forKey: .instrument)
         midiClips = try c.decodeIfPresent([MIDIClip].self, forKey: .midiClips) ?? []
+        sends = try c.decodeIfPresent([TrackSend].self, forKey: .sends) ?? []
     }
 }
 
@@ -370,6 +377,8 @@ public struct Project: Identifiable, Codable, Hashable, Sendable {
     public var isClickEnabled: Bool
     public var clickVolumeDB: Double
     public var masterVolumeDB: Double
+    /// Plugins de la salida general (Master), en orden.
+    public var masterInserts: [PluginRef] = []
     public var createdAt: Date
     public var modifiedAt: Date
 
@@ -404,10 +413,11 @@ public struct Project: Identifiable, Codable, Hashable, Sendable {
 
     public var hasSoloedTrack: Bool { tracks.contains { $0.isSolo } }
 
-    /// Una pista suena si no está muteada y, cuando hay pistas en solo, ella también lo está.
+    /// La salida de una pista suena si no está muteada y, cuando hay pistas en solo, si está en solo
+    /// o recibe envíos de una pista en solo (así la reverb de la voz en solo se sigue escuchando).
     public func isAudible(_ track: Track) -> Bool {
         if track.isMuted { return false }
-        if hasSoloedTrack { return track.isSolo }
+        if hasSoloedTrack { return track.isSolo || receivesFromSoloed(track.id) }
         return true
     }
 
@@ -443,6 +453,7 @@ extension Project {
         isClickEnabled = try c.decodeIfPresent(Bool.self, forKey: .isClickEnabled) ?? true
         clickVolumeDB = try c.decodeIfPresent(Double.self, forKey: .clickVolumeDB) ?? -6
         masterVolumeDB = try c.decodeIfPresent(Double.self, forKey: .masterVolumeDB) ?? 0
+        masterInserts = try c.decodeIfPresent([PluginRef].self, forKey: .masterInserts) ?? []
         createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
         modifiedAt = try c.decodeIfPresent(Date.self, forKey: .modifiedAt) ?? Date()
     }

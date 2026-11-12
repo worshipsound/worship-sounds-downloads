@@ -73,8 +73,143 @@ struct TrackInspector: View {
                     })) {
                         ForEach(TrackRole.allCases, id: \.self) { Text($0.displayName).tag($0) }
                     }
-                    .pickerStyle(.segmented)
+                    .pickerStyle(.menu)
                     .labelsHidden()
+                }
+
+                if track.isBus {
+                    VStack(alignment: .leading, spacing: 8) {
+                        label("Pistas adheridas (recibe de)")
+                        Text("Tilda las pistas que pasan por los efectos de esta pista de envío.")
+                            .font(.system(size: 10))
+                            .foregroundStyle(Theme.textTertiary)
+                        ForEach(session.project.tracks.filter { $0.id != id }) { source in
+                            let send = source.sends.first { $0.destinationID == id }
+                            let can = send != nil || session.project.canAddSend(from: source.id, to: id)
+                            VStack(alignment: .leading, spacing: 4) {
+                                Toggle(isOn: Binding(get: { send != nil },
+                                                     set: { _ in session.toggleSend(from: source.id, to: id) })) {
+                                    HStack(spacing: 6) {
+                                        Circle().fill(source.color.color).frame(width: 7, height: 7)
+                                        Text(source.name).lineLimit(1)
+                                    }
+                                }
+                                #if os(macOS)
+                                .toggleStyle(.checkbox)
+                                #endif
+                                .disabled(!can)
+                                if let send {
+                                    sendLevel(send, tint: source.color.color)
+                                        .padding(.leading, 20)
+                                }
+                            }
+                        }
+                        .font(.system(size: 12))
+                        Button("Adherir todas") { session.adhereAllTracks(to: id) }
+                            .buttonStyle(.bordered)
+                            .font(.system(size: 12))
+                    }
+                }
+
+                VStack(alignment: .leading, spacing: 8) {
+                    label("Envíos · \(track.sends.count)")
+                    ForEach(track.sends) { send in
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack(spacing: 6) {
+                                Image(systemName: "arrow.triangle.branch").foregroundStyle(Theme.textTertiary)
+                                Text(session.trackName(send.destinationID)).lineLimit(1)
+                                Spacer()
+                                Menu {
+                                    SendOptions(session: session, sourceID: id, send: send)
+                                } label: { Image(systemName: "ellipsis.circle") }
+                                .menuStyle(.button)
+                                .buttonStyle(.plain)
+                                .fixedSize()
+                            }
+                            sendLevel(send, tint: track.color.color)
+                            Picker("", selection: Binding(get: { send.isPreFader },
+                                                          set: { pre in session.updateSend(send.id) { $0.isPreFader = pre } })) {
+                                Text("Después del fader").tag(false)
+                                Text("Antes del fader").tag(true)
+                            }
+                            .pickerStyle(.segmented)
+                            .labelsHidden()
+                            .controlSize(.small)
+                        }
+                        .font(.system(size: 12))
+                        .padding(8)
+                        .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.04)))
+                        .opacity(send.isMuted ? 0.5 : 1)
+                    }
+                    Menu {
+                        SendTargetsMenu(session: session, track: track)
+                    } label: {
+                        Label("Agregar envío", systemImage: "plus")
+                    }
+                    .fixedSize()
+                    .font(.system(size: 12))
+                }
+
+                if track.isInstrument {
+                    VStack(alignment: .leading, spacing: 8) {
+                        label("Instrumento")
+                        HStack(spacing: 8) {
+                            Button {
+                                if let ref = track.instrument { session.openPlugin(ref, trackID: id) }
+                                else { session.chooseInstrument(for: id) }
+                            } label: {
+                                Label(track.instrument?.name ?? "Elegir instrumento", systemImage: "pianokeys")
+                                    .lineLimit(1)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            .buttonStyle(.bordered)
+                            Button("Cambiar…") { session.chooseInstrument(for: id) }
+                                .buttonStyle(.bordered)
+                        }
+                        .font(.system(size: 12))
+                        Text("Se toca con tu controlador MIDI cuando la pista está seleccionada o armada.")
+                            .font(.system(size: 10))
+                            .foregroundStyle(Theme.textTertiary)
+                    }
+                }
+
+                VStack(alignment: .leading, spacing: 8) {
+                    label("Plugins · \(track.inserts.count)")
+                    ForEach(track.inserts) { ref in
+                        HStack(spacing: 8) {
+                            Button { session.toggleBypass(ref.id, trackID: id) } label: {
+                                Circle()
+                                    .fill(ref.isBypassed ? Theme.textTertiary : Theme.accent2)
+                                    .frame(width: 8, height: 8)
+                                    .frame(width: 18, height: 18)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .help(ref.isBypassed ? "Activar" : "Bypass")
+                            Button { session.openPlugin(ref, trackID: id) } label: {
+                                Text(ref.name)
+                                    .lineLimit(1)
+                                    .foregroundStyle(ref.isBypassed ? Theme.textTertiary : Theme.textPrimary)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .help("Abrir la interfaz del plugin")
+                            Button { session.removeInsert(ref.id, trackID: id) } label: { Image(systemName: "xmark") }
+                                .buttonStyle(.plain)
+                                .foregroundStyle(Theme.textTertiary)
+                                .help("Quitar")
+                        }
+                        .font(.system(size: 12))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 6)
+                        .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.04)))
+                    }
+                    Button { session.chooseInsert(for: id) } label: {
+                        Label("Agregar plugin", systemImage: "plus")
+                    }
+                    .buttonStyle(.bordered)
+                    .font(.system(size: 12))
                 }
 
                 VStack(alignment: .leading, spacing: 8) {
@@ -149,6 +284,21 @@ struct TrackInspector: View {
             }
         } else {
             ContentUnavailableView("Ninguna pista", systemImage: "waveform", description: Text("Selecciona una pista para ver sus ajustes."))
+        }
+    }
+
+    /// Nivel de un envío (deslizador con dB).
+    private func sendLevel(_ send: TrackSend, tint: Color) -> some View {
+        HStack(spacing: 8) {
+            Slider(value: Binding(get: { Fader.position(for: send.volumeDB) },
+                                  set: { p in session.updateSend(send.id, undoable: false) { $0.volumeDB = (Fader.db(for: p) * 10).rounded() / 10 } }),
+                   in: 0...1, onEditingChanged: { if $0 { session.beginGesture() } })
+                .tint(tint)
+                .controlSize(.small)
+            Text("\(formatDB(send.volumeDB)) dB")
+                .font(Theme.mono(10))
+                .foregroundStyle(Theme.textTertiary)
+                .frame(width: 52, alignment: .trailing)
         }
     }
 

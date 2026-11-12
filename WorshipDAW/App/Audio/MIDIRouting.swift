@@ -72,6 +72,13 @@ final class LiveMIDIRouter: @unchecked Sendable {
         lock.lock(); recorded.removeAll(keepingCapacity: true); recording = true; lock.unlock()
     }
 
+    /// Copia de lo grabado hasta ahora (para mostrarlo en vivo), sin terminar la grabación.
+    func recordedSoFar() -> [(host: UInt64, message: RawMIDI)] {
+        lock.lock()
+        defer { lock.unlock() }
+        return recording ? recorded : []
+    }
+
     func endRecording() -> [(host: UInt64, message: RawMIDI)] {
         lock.lock()
         recording = false

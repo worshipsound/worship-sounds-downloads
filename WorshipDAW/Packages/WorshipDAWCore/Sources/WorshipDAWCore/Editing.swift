@@ -15,6 +15,8 @@ public extension Project {
 
     mutating func removeTrack(_ id: UUID) {
         tracks.removeAll { $0.id == id }
+        // Los envíos que iban a esa pista desaparecen con ella.
+        for i in tracks.indices { tracks[i].sends.removeAll { $0.destinationID == id } }
     }
 
     mutating func moveTracks(from source: IndexSet, to destination: Int) {

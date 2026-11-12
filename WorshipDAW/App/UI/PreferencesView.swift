@@ -9,12 +9,14 @@ struct PreferencesView: View {
     enum Tab: String, CaseIterable, Identifiable {
         case audio = "Audio"
         case midi = "MIDI"
+        case plugins = "Plugins"
         case keys = "Atajos"
         var id: String { rawValue }
         var symbol: String {
             switch self {
             case .audio: "hifispeaker.2"
             case .midi: "pianokeys"
+            case .plugins: "puzzlepiece.extension"
             case .keys: "keyboard"
             }
         }
@@ -28,6 +30,9 @@ struct PreferencesView: View {
             MIDIPreferences(app: app)
                 .tabItem { Label(Tab.midi.rawValue, systemImage: Tab.midi.symbol) }
                 .tag(Tab.midi)
+            PluginPreferences()
+                .tabItem { Label(Tab.plugins.rawValue, systemImage: Tab.plugins.symbol) }
+                .tag(Tab.plugins)
             ShortcutsReference()
                 .tabItem { Label(Tab.keys.rawValue, systemImage: Tab.keys.symbol) }
                 .tag(Tab.keys)
@@ -234,6 +239,49 @@ struct MIDILearnBanner: View {
     }
 }
 
+// MARK: - Plugins (AU y VST3)
+
+struct PluginPreferences: View {
+    var body: some View {
+        Form {
+            Section {
+                LabeledContent("Audio Units", value: "Los de macOS (se buscan solos)")
+                #if os(macOS)
+                let catalog = VST3Catalog.shared
+                LabeledContent("VST3", value: catalog.isScanning
+                               ? "Buscando… (\(catalog.plugins.count) hasta ahora)"
+                               : "\(catalog.plugins.count) (\(catalog.plugins(instruments: true).count) instrumentos)")
+                HStack {
+                    Text("Carpetas: /Library/Audio/Plug-Ins/VST3 y ~/Library/Audio/Plug-Ins/VST3")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Volver a buscar") { catalog.rescan(force: true) }
+                        .disabled(catalog.isScanning)
+                }
+                #endif
+            } header: {
+                Text("Formatos")
+            } footer: {
+                Text("Los plugins VST3 se revisan en un proceso aparte: si uno falla al cargar, Worship DAW sigue funcionando. Solo se vuelven a revisar cuando instalas o actualizas un plugin.")
+            }
+            #if os(macOS)
+            if !VST3Catalog.shared.failures.isEmpty {
+                Section("No se pudieron cargar") {
+                    ForEach(VST3Catalog.shared.failures, id: \.name) { failure in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(failure.name)
+                            Text(failure.reason).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+            #endif
+        }
+        .formStyle(.grouped)
+    }
+}
+
 // MARK: - Atajos
 
 struct ShortcutsReference: View {
@@ -254,11 +302,18 @@ struct ShortcutsReference: View {
         ("← / →", "Mover el cursor un compás"),
         ("⌘Z / ⇧⌘Z", "Deshacer / Rehacer"),
         ("⌘M", "Mezclador"),
-        ("⌘I", "Importar audio"),
+        ("⌘I", "Importar audio o MIDI (.mid)"),
+        ("⌥⌘E", "Exportar MIDI (ítem o pista seleccionada)"),
         ("⌥⌘R", "Renderizar (exportar mezcla)"),
         ("⌘,", "Preferencias"),
         ("Arrastrar en la regla", "Selección de tiempo (el loop la sigue)"),
         ("Clic derecho en R", "Elegir la entrada de grabación de la pista"),
+        ("Doble clic en ítem MIDI", "Abrir el editor MIDI (ventana propia)"),
+        ("Editor MIDI: Q", "Cuantizar (seleccionadas o todas)"),
+        ("Editor MIDI: ↑ ↓ / ⇧↑ ⇧↓", "Transponer un semitono / una octava"),
+        ("Editor MIDI: ← →", "Mover notas un paso de grilla"),
+        ("Editor MIDI: D / S", "Lápiz / seleccionar"),
+        ("Editor MIDI: clic en la regla", "Colocar el cursor (Play arranca desde ahí; ⇧ = sin grilla)"),
     ]
 
     var body: some View {

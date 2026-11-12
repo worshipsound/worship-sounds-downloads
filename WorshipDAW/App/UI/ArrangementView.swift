@@ -16,11 +16,22 @@ struct ArrangementView: View {
     @State private var visibleRect: CGRect = .zero
     @State private var scrollPosition = ScrollPosition(point: .zero)
     @State private var pinchBase: Double?
+    @State private var viewport = ArrangementViewport()
 
     private var pps: Double { session.pixelsPerSecond }
-    private var contentWidth: CGFloat { CGFloat(session.timelineLength * pps) }
+    /// Nunca más angosto que la vista (con poco zoom el contenido se centraría y se correría de la regla).
+    private var contentWidth: CGFloat { max(CGFloat(session.timelineLength * pps), visibleRect.width) }
     private var contentHeight: CGFloat {
         CGFloat(session.project.tracks.count) * trackHeight + 140
+    }
+
+    /// Rango visible en segundos, redondeado a bloques de 512 px: al desplazar, los clips y sus formas
+    /// de onda solo se redibujan al cruzar de bloque (no en cada píxel de scroll).
+    private var visibleWindow: (start: Double, end: Double) {
+        let tile: CGFloat = 512
+        let x0 = (visibleRect.minX / tile).rounded(.down) * tile
+        let x1 = (visibleRect.maxX / tile).rounded(.up) * tile
+        return (Double(x0) / pps, Double(max(x1, x0 + tile)) / pps)
     }
 
     var body: some View {
@@ -38,9 +49,10 @@ struct ArrangementView: View {
             .overlay(alignment: .bottom) { Rectangle().fill(Theme.stroke).frame(height: 1) }
 
             HStack(spacing: 0) {
+                // minHeight 0: las cabeceras de muchas pistas no deben agrandar la vista (se recortan y siguen al scroll).
                 trackHeaders
                     .frame(width: headerWidth)
-                    .frame(maxHeight: .infinity, alignment: .top)
+                    .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
                     .clipped()
                     .background(Theme.panel)
                     .overlay(alignment: .trailing) { Rectangle().fill(Theme.stroke).frame(width: 1) }
@@ -58,6 +70,10 @@ struct ArrangementView: View {
                 Button { session.addTrack() } label: { Label("Pista de audio", systemImage: "waveform") }
                 Button { session.addTrack(role: .instrument) } label: { Label("Pista de instrumento (MIDI)", systemImage: "pianokeys") }
                 Button { session.addTrack(role: .guide) } label: { Label("Pista guía", systemImage: "person.wave.2") }
+                Divider()
+                Button { session.addTrack(role: .bus) } label: {
+                    Label("Pista de envío (reverb, delay…)", systemImage: "arrow.triangle.branch")
+                }
             } label: {
                 Label("Pista", systemImage: "plus")
                     .font(.system(size: 12, weight: .semibold))
@@ -127,11 +143,13 @@ struct ArrangementView: View {
                         .allowsHitTesting(false)
                 }
 
+                let window = visibleWindow
                 VStack(spacing: 0) {
                     ForEach(Array(session.project.tracks.enumerated()), id: \.element.id) { index, track in
                         TrackLaneView(session: session, track: track, trackIndex: index, trackHeight: trackHeight,
-                                      visibleStart: Double(visibleRect.minX) / pps,
-                                      visibleEnd: Double(visibleRect.maxX) / pps)
+                                      visibleStart: window.start, visibleEnd: window.end,
+                                      sampleRate: session.project.sampleRate, viewport: viewport)
+                            .equatable()
                             .frame(width: contentWidth, height: trackHeight)
                     }
                 }
@@ -153,12 +171,7 @@ struct ArrangementView: View {
                         .allowsHitTesting(false)
                 }
 
-                Rectangle()
-                    .fill(Theme.playhead)
-                    .frame(width: 1.5, height: contentHeight)
-                    .shadow(color: Theme.accent.opacity(0.8), radius: 4)
-                    .offset(x: CGFloat(session.playhead * pps))
-                    .allowsHitTesting(false)
+                PlayheadLine(session: session, height: contentHeight)
             }
             .frame(width: contentWidth, height: contentHeight, alignment: .topLeading)
             .contentShape(Rectangle())
@@ -166,7 +179,7 @@ struct ArrangementView: View {
                 let time = session.snap(Double(location.x) / pps)
                 let index = Int(location.y / trackHeight)
                 let trackID = session.project.tracks.indices.contains(index) ? session.project.tracks[index].id : nil
-                session.importAudio(urls: urls, to: urls.count == 1 ? trackID : nil, at: time)
+                session.importFiles(urls: urls, to: trackID, at: time)
                 return true
             }
         }
@@ -176,6 +189,7 @@ struct ArrangementView: View {
             geo.visibleRect
         } action: { _, rect in
             visibleRect = rect
+            if viewport.minX != rect.minX { viewport.minX = rect.minX }
         }
         .simultaneousGesture(
             MagnifyGesture()
@@ -185,8 +199,9 @@ struct ArrangementView: View {
                 }
                 .onEnded { _ in pinchBase = nil }
         )
-        .onChange(of: session.playhead) { _, playhead in
-            followIfNeeded(playhead)
+        .background {
+            // Sigue al cursor sin que todo el arreglo dependa de su posición.
+            PlayheadFollower(session: session) { playhead in followIfNeeded(playhead) }
         }
     }
 
@@ -196,6 +211,52 @@ struct ArrangementView: View {
         if x > visibleRect.maxX - visibleRect.width * 0.1 || x < visibleRect.minX {
             scrollPosition.scrollTo(point: CGPoint(x: max(0, x - visibleRect.width * 0.15), y: visibleRect.minY))
         }
+    }
+}
+
+// MARK: - Cursor de reproducción (vistas mínimas: son lo único que se redibuja en cada cuadro al sonar)
+
+struct PlayheadLine: View {
+    let session: Session
+    let height: CGFloat
+
+    var body: some View {
+        Rectangle()
+            .fill(Theme.playhead)
+            .frame(width: 1.5, height: height)
+            .shadow(color: Theme.accent.opacity(0.8), radius: 4)
+            .offset(x: CGFloat(session.playhead * session.pixelsPerSecond))
+            .allowsHitTesting(false)
+    }
+}
+
+struct PlayheadFollower: View {
+    let session: Session
+    let onMove: (TimeInterval) -> Void
+
+    var body: some View {
+        Color.clear
+            .frame(width: 0, height: 0)
+            .onChange(of: session.playhead) { _, playhead in onMove(playhead) }
+    }
+}
+
+/// Triángulo del cursor sobre la regla.
+struct RulerCursor: View {
+    let session: Session
+    let offsetX: CGFloat
+
+    var body: some View {
+        let x = CGFloat(session.playhead * session.pixelsPerSecond) - offsetX
+        Canvas { ctx, size in
+            var tri = Path()
+            tri.move(to: CGPoint(x: x - 6, y: size.height - 10))
+            tri.addLine(to: CGPoint(x: x + 6, y: size.height - 10))
+            tri.addLine(to: CGPoint(x: x, y: size.height))
+            tri.closeSubpath()
+            ctx.fill(tri, with: .color(Theme.playhead))
+        }
+        .allowsHitTesting(false)
     }
 }
 
@@ -303,7 +364,7 @@ struct TimelineHeader: View {
     }
 
     private func sectionChip(_ section: SongSection, width: CGFloat) -> some View {
-        let isCurrent = session.project.section(at: session.playhead)?.id == section.id
+        let isCurrent = session.currentSectionID == section.id
         return Button {
             session.seek(to: section.start)
         } label: {
@@ -394,15 +455,8 @@ struct TimelineHeader: View {
                     }
                 }
             }
-            // Cursor
-            let px = CGFloat(session.playhead * pps) - offsetX
-            var tri = Path()
-            tri.move(to: CGPoint(x: px - 6, y: size.height - 10))
-            tri.addLine(to: CGPoint(x: px + 6, y: size.height - 10))
-            tri.addLine(to: CGPoint(x: px, y: size.height))
-            tri.closeSubpath()
-            ctx.fill(tri, with: .color(Theme.playhead))
         }
+        .overlay { RulerCursor(session: session, offsetX: offsetX) }
         .contentShape(Rectangle())
         .gesture(
             // Clic: mueve el cursor. Arrastre: selección de tiempo (el loop la sigue), como en REAPER.

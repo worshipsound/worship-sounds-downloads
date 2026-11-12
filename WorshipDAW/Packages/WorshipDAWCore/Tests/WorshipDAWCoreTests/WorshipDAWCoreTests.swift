@@ -273,3 +273,229 @@ final class PianoRollTests: XCTestCase {
         XCTAssertTrue(MIDINote.isBlackKey(61))
     }
 }
+
+final class StandardMIDIFileTests: XCTestCase {
+    func testVariableLengthQuantities() {
+        XCTAssertEqual(StandardMIDIFile.vlq(0), [0x00])
+        XCTAssertEqual(StandardMIDIFile.vlq(0x7F), [0x7F])
+        XCTAssertEqual(StandardMIDIFile.vlq(0x80), [0x81, 0x00])
+        XCTAssertEqual(StandardMIDIFile.vlq(0x3FFF), [0xFF, 0x7F])
+        XCTAssertEqual(StandardMIDIFile.vlq(0x200000), [0x81, 0x80, 0x80, 0x00])
+    }
+
+    func testHeaderIsFormatZeroWithOneTrack() {
+        let data = StandardMIDIFile.data(notes: [], bpm: 120, beatsPerBar: 4, name: "Vacío")
+        let b = [UInt8](data)
+        XCTAssertEqual(Array(b[0..<4]), Array("MThd".utf8))
+        XCTAssertEqual(Array(b[8..<14]), [0, 0, 0, 1, 0x03, 0xC0])   // formato 0, 1 pista, 960 ppq
+        XCTAssertEqual(Array(b[14..<18]), Array("MTrk".utf8))
+        XCTAssertEqual(Array(b.suffix(3)), [0xFF, 0x2F, 0x00])
+    }
+
+    func testRoundTripKeepsNotesTempoAndName() throws {
+        let spb = 60.0 / 90.0
+        let notes = [
+            MIDINote(pitch: 60, velocity: 100, start: 0, duration: spb),
+            MIDINote(pitch: 64, velocity: 80, start: spb, duration: spb / 2),
+            MIDINote(pitch: 36, velocity: 127, channel: 10, start: spb * 2, duration: spb / 4),
+            // Misma nota pegada a la anterior: el note off debe ir antes que el note on.
+            MIDINote(pitch: 64, velocity: 70, start: spb * 1.5, duration: spb / 2),
+        ]
+        let data = StandardMIDIFile.data(notes: notes, bpm: 90, beatsPerBar: 4, name: "Teclado · Toma 1")
+        let read = try StandardMIDIFile.read(data, secondsPerBeat: spb)
+        XCTAssertEqual(read.name, "Teclado · Toma 1")
+        XCTAssertEqual(read.fileBPM ?? 0, 90, accuracy: 0.01)
+        XCTAssertEqual(read.notes.count, 4)
+        let sorted = notes.sorted { ($0.start, $0.pitch) < ($1.start, $1.pitch) }
+        for (a, b) in zip(read.notes, sorted) {
+            XCTAssertEqual(a.pitch, b.pitch)
+            XCTAssertEqual(a.velocity, b.velocity)
+            XCTAssertEqual(a.channel, b.channel)
+            XCTAssertEqual(a.start, b.start, accuracy: 0.001)
+            XCTAssertEqual(a.duration, b.duration, accuracy: 0.001)
+        }
+    }
+
+    func testImportFollowsProjectTempo() throws {
+        // Una negra en un archivo a 120 BPM dura 1 tiempo también en un proyecto a 60 BPM.
+        let data = StandardMIDIFile.data(notes: [MIDINote(pitch: 60, velocity: 100, start: 0.5, duration: 0.5)],
+                                         bpm: 120, beatsPerBar: 4, name: "x")
+        let read = try StandardMIDIFile.read(data, secondsPerBeat: 1.0)
+        XCTAssertEqual(read.notes.first?.start ?? 0, 1.0, accuracy: 1e-6)
+        XCTAssertEqual(read.notes.first?.duration ?? 0, 1.0, accuracy: 1e-6)
+    }
+
+    func testReadsRunningStatusAndNoteOnZeroVelocity() throws {
+        // Formato 0, 96 ppq: nota 60 y 62 con running status; note on vel 0 como note off.
+        let track: [UInt8] = [0x00, 0x90, 60, 100,  0x00, 62, 90,  0x60, 60, 0,  0x30, 62, 0,  0x00, 0xFF, 0x2F, 0x00]
+        var bytes: [UInt8] = Array("MThd".utf8) + [0, 0, 0, 6, 0, 0, 0, 1, 0, 96]
+        bytes += Array("MTrk".utf8) + [0, 0, 0, UInt8(track.count)] + track
+        let read = try StandardMIDIFile.read(Data(bytes), secondsPerBeat: 0.5)
+        XCTAssertEqual(read.notes.map(\.pitch), [60, 62])
+        XCTAssertEqual(read.notes[0].duration, 0.5, accuracy: 1e-9)        // 96 ticks = 1 tiempo
+        XCTAssertEqual(read.notes[1].duration, 0.75, accuracy: 1e-9)       // 144 ticks
+        XCTAssertEqual(read.notes[1].velocity, 90)
+    }
+
+    func testRejectsOtherFiles() {
+        XCTAssertThrowsError(try StandardMIDIFile.read(Data("hola".utf8), secondsPerBeat: 1))
+        var bytes: [UInt8] = Array("MThd".utf8) + [0, 0, 0, 6, 0, 0, 0, 1, 0xE7, 0x28]   // SMPTE
+        bytes += Array("MTrk".utf8) + [0, 0, 0, 0]
+        XCTAssertThrowsError(try StandardMIDIFile.read(Data(bytes), secondsPerBeat: 1)) { error in
+            XCTAssertEqual(error as? StandardMIDIFile.ReadError, .unsupportedTimeDivision)
+        }
+    }
+
+    func testExportNotesClipAndTrack() {
+        var p = Project(name: "T", bpm: 120)
+        let track = p.addTrack(name: "Piano", role: .instrument)
+        let clip = MIDIClip(name: "A", start: 4, duration: 2, notes: [
+            MIDINote(pitch: 60, velocity: 100, start: 0.5, duration: 3),   // se recorta al final del ítem
+            MIDINote(pitch: 62, velocity: 100, start: 2.5, duration: 1),   // fuera del ítem: no se exporta
+        ])
+        p.addMIDIClip(clip, toTrack: track.id)
+        let clipNotes = p.midiExportNotes(clipID: clip.id) ?? []
+        XCTAssertEqual(clipNotes.count, 1)
+        XCTAssertEqual(clipNotes[0].duration, 1.5, accuracy: 1e-9)
+        let trackNotes = p.midiExportNotes(trackID: track.id) ?? []
+        XCTAssertEqual(trackNotes.first?.start ?? 0, 4.5, accuracy: 1e-9)
+    }
+}
+
+final class LiveMIDIRecordingTests: XCTestCase {
+    func testHeldNotesEndAtCurrentPosition() {
+        // Vista previa mientras se graba: una nota todavía apretada llega hasta la posición actual.
+        let events = [TimedMIDIEvent(time: 10.2, status: 0x90, data1: 60, data2: 100),
+                      TimedMIDIEvent(time: 10.4, status: 0x90, data1: 64, data2: 90),
+                      TimedMIDIEvent(time: 10.6, status: 0x80, data1: 60, data2: 0)]
+        let notes = MIDIRecording.notes(from: events, start: 10, end: 11)
+        XCTAssertEqual(notes.count, 2)
+        XCTAssertEqual(notes[0].duration, 0.4, accuracy: 1e-9)
+        XCTAssertEqual(notes[1].start, 0.4, accuracy: 1e-9)
+        XCTAssertEqual(notes[1].duration, 0.6, accuracy: 1e-9)
+    }
+}
+
+final class MIDIClipTrimTests: XCTestCase {
+    private func project() -> (Project, UUID) {
+        var p = Project(name: "T", bpm: 120)
+        let track = p.addTrack(name: "Piano", role: .instrument)
+        let clip = MIDIClip(name: "A", start: 4, duration: 4, notes: [
+            MIDINote(pitch: 60, velocity: 100, start: 0, duration: 0.5),
+            MIDINote(pitch: 62, velocity: 100, start: 1, duration: 0.5),
+            MIDINote(pitch: 64, velocity: 100, start: 2, duration: 0.5),
+        ])
+        p.addMIDIClip(clip, toTrack: track.id)
+        return (p, clip.id)
+    }
+
+    func testTrimStartKeepsNotesInPlace() {
+        var (p, id) = project()
+        p.trimMIDIClipStart(id, to: 5)
+        let clip = p.tracks[0].midiClips[0]
+        XCTAssertEqual(clip.start, 5, accuracy: 1e-9)
+        XCTAssertEqual(clip.duration, 3, accuracy: 1e-9)
+        XCTAssertEqual(clip.notes.map(\.pitch), [62, 64])               // la primera nota quedó afuera
+        XCTAssertEqual(clip.notes[0].start, 0, accuracy: 1e-9)          // 62 sigue sonando en el segundo 5
+        XCTAssertEqual(clip.start + clip.notes[1].start, 6, accuracy: 1e-9)
+    }
+
+    func testExtendStartAddsSpace() {
+        var (p, id) = project()
+        p.trimMIDIClipStart(id, to: 3)
+        let clip = p.tracks[0].midiClips[0]
+        XCTAssertEqual(clip.duration, 5, accuracy: 1e-9)
+        XCTAssertEqual(clip.notes.count, 3)
+        XCTAssertEqual(clip.start + clip.notes[0].start, 4, accuracy: 1e-9)
+    }
+
+    func testTrimStartIsClamped() {
+        var (p, id) = project()
+        p.trimMIDIClipStart(id, to: 100, minimumLength: 0.25)
+        XCTAssertEqual(p.tracks[0].midiClips[0].duration, 0.25, accuracy: 1e-9)
+        var (q, id2) = project()
+        q.trimMIDIClipStart(id2, to: -10)
+        XCTAssertEqual(q.tracks[0].midiClips[0].start, 0, accuracy: 1e-9)
+    }
+}
+
+final class RoutingTests: XCTestCase {
+    private func project() -> (Project, voice: UUID, piano: UUID, reverb: UUID) {
+        var p = Project(name: "Envíos")
+        let voice = p.addTrack(name: "Voz").id
+        let piano = p.addTrack(name: "Piano").id
+        let reverb = p.addTrack(name: "Reverb", role: .bus).id
+        return (p, voice, piano, reverb)
+    }
+
+    func testAddAndRemoveSends() {
+        var (p, voice, piano, reverb) = project()
+        XCTAssertNotNil(p.addSend(from: voice, to: reverb, volumeDB: -6))
+        XCTAssertNotNil(p.addSend(from: piano, to: reverb))
+        XCTAssertNil(p.addSend(from: voice, to: reverb), "no dos envíos iguales")
+        XCTAssertEqual(Set(p.sources(of: reverb).map(\.id)), [voice, piano])
+        XCTAssertEqual(p.send(from: voice, to: reverb)?.volumeDB ?? 0, -6, accuracy: 1e-9)
+        p.removeSend(from: piano, to: reverb)
+        XCTAssertEqual(p.sources(of: reverb).map(\.id), [voice])
+    }
+
+    func testNoCycles() {
+        var (p, voice, piano, reverb) = project()
+        XCTAssertFalse(p.canAddSend(from: voice, to: voice))
+        p.addSend(from: voice, to: reverb)
+        p.addSend(from: reverb, to: piano)
+        XCTAssertFalse(p.canAddSend(from: piano, to: voice), "voz → reverb → piano → voz sería un circuito")
+        XCTAssertFalse(p.canAddSend(from: reverb, to: voice))
+    }
+
+    func testRemovingDestinationRemovesSends() {
+        var (p, voice, _, reverb) = project()
+        p.addSend(from: voice, to: reverb)
+        p.removeTrack(reverb)
+        XCTAssertTrue(p.tracks[0].sends.isEmpty)
+    }
+
+    func testSoloKeepsTheReverbOfTheSoloedTrack() {
+        var (p, voice, piano, reverb) = project()
+        p.addSend(from: voice, to: reverb)
+        p.addSend(from: piano, to: reverb)
+        p.tracks[0].isSolo = true                                     // solo de la voz
+        let reverbTrack = p.tracks[2]
+        XCTAssertTrue(p.isAudible(reverbTrack), "la reverb recibe de la voz en solo")
+        XCTAssertFalse(p.isAudible(p.tracks[1]))
+        XCTAssertTrue(p.isSendAudible(p.tracks[0].sends[0], from: p.tracks[0]))
+        XCTAssertFalse(p.isSendAudible(p.tracks[1].sends[0], from: p.tracks[1]), "el piano no está en solo")
+        // Solo de la reverb: se escuchan sus envíos, no la salida directa de las pistas.
+        p.tracks[0].isSolo = false
+        p.tracks[2].isSolo = true
+        XCTAssertFalse(p.isAudible(p.tracks[0]))
+        XCTAssertTrue(p.isSendAudible(p.tracks[0].sends[0], from: p.tracks[0]))
+        _ = piano
+    }
+
+    func testMutedSourceMutesItsSends() {
+        var (p, voice, _, reverb) = project()
+        p.addSend(from: voice, to: reverb)
+        p.tracks[0].isMuted = true
+        XCTAssertFalse(p.isSendAudible(p.tracks[0].sends[0], from: p.tracks[0]))
+    }
+
+    func testOldProjectsWithoutSendsStillOpen() throws {
+        var (p, voice, _, reverb) = project()
+        p.addSend(from: voice, to: reverb)
+        p.masterInserts = [PluginRef(name: "Limiter", manufacturerName: "Apple", componentType: 1, componentSubType: 2, componentManufacturer: 3)]
+        let data = try JSONEncoder().encode(p)
+        let back = try JSONDecoder().decode(Project.self, from: data)
+        XCTAssertEqual(back.tracks[0].sends.count, 1)
+        XCTAssertEqual(back.masterInserts.count, 1)
+        // Un proyecto sin esos campos sigue abriendo.
+        var json = try JSONSerialization.jsonObject(with: data) as! [String: Any]
+        json["masterInserts"] = nil
+        var tracks = json["tracks"] as! [[String: Any]]
+        tracks[0]["sends"] = nil
+        json["tracks"] = tracks
+        let old = try JSONDecoder().decode(Project.self, from: JSONSerialization.data(withJSONObject: json))
+        XCTAssertTrue(old.masterInserts.isEmpty)
+        XCTAssertTrue(old.tracks[0].sends.isEmpty)
+    }
+}

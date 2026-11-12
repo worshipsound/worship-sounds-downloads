@@ -12,14 +12,15 @@ y **una sola base de código para Mac y iPhone/iPad** (SwiftUI + AVAudioEngine).
 | **Estructura** | Secciones de canción (Intro, Verso, Pre‑Coro, Coro, Puente, Interludio, Tag, Vamp, Final) con colores; clic para saltar, "Repetir esta sección" para ensayar. |
 | **Clips** | Importar (wav, aiff, mp3, m4a, caf…) desde archivo o arrastrando; mover (también entre pistas), recortar bordes, dividir (S), duplicar, eliminar. Formas de onda en caché. Varios archivos a la vez = una pista por stem. |
 | **Grabación** | Grabación multipista: cada pista armada graba su propia entrada de la interfaz (Entrada 1, Entradas 3/4…). |
-| **Mezcla** | Fader con medidor, paneo, EQ de 3 bandas por canal, Mute/Solo/Rec, master. |
+| **Mezcla** | Fader con medidor, paneo, EQ de 3 bandas por canal, Mute/Solo/Rec, auriculares 🎧 para escucharte con los plugins de la pista mientras tocas o cantas. Pistas de envío (reverb, delay) con las pistas adheridas y niveles de envío antes o después del fader. Plugins en el master. |
 | **Plugins** | Inserta Audio Units (AUv2 en Mac, AUv3 en Mac y iPhone) con su interfaz nativa. Los plugins **Worship Sounds** aparecen primero. El estado de cada plugin se guarda en el proyecto. |
 | **Click** | Metrónomo con acento. |
 | **Audio y MIDI** | Preferencias como REAPER: interfaz de entrada y salida, frecuencia, buffer y latencia; controladores MIDI con *Aprender MIDI*. |
 | **Marcadores** | M inserta, 1–9 salta; selección de tiempo arrastrando en la regla. |
 | **En vivo** (iPhone) | Pads grandes por sección para navegar la canción en el ensayo o el domingo. |
-| **MIDI** | Pistas de instrumento con cualquier AU, tocar en vivo con tu controlador, grabar MIDI y editarlo en el piano roll (cuantizar, transponer, velocidad, legato). |
-| **Exportar** | Mezcla a WAV 24‑bit / 48 kHz (render offline) y compartir. |
+| **MIDI** | Pistas de instrumento con cualquier AU, tocar en vivo con tu controlador, grabar MIDI viendo las notas mientras tocas y editarlo en el piano roll, que abre en su propia ventana (cuantizar, transponer, velocidad, legato). Importar y exportar archivos `.mid`. |
+| **Plugins** | Audio Units y **VST3** (Mac). Cada plugin abre en su propia ventana, del tamaño real de su interfaz. Los VST3 se escanean en un proceso aparte; Preferencias › Plugins muestra el estado. |
+| **Exportar** | Mezcla a WAV 24‑bit / 48 kHz (render offline) y compartir. MIDI a `.mid` (ítem o pista, con tempo y compás). |
 
 ### Atajos (los de REAPER por defecto)
 
@@ -39,6 +40,8 @@ y **una sola base de código para Mac y iPhone/iPad** (SwiftUI + AVAudioEngine).
 | ⌘M | Mezclador |
 | ⌥⌘R | Renderizar mezcla |
 | ⌘, | Preferencias (audio y MIDI) |
+| ⌘I | Importar audio o MIDI (también arrastrando archivos) |
+| ⌥⌘E | Exportar MIDI (ítem o pista seleccionada) |
 | ⌘Z / ⇧⌘Z | Deshacer / Rehacer |
 
 Arrastra en la regla para crear una selección de tiempo (el loop la sigue). Haz clic derecho en el
@@ -77,15 +80,28 @@ WorshipDAW/
 │   ├── Timeline.swift           # segundos ⇄ compás/tiempo, snap, timecode
 │   ├── Editing.swift            # dividir, recortar, mover, secciones, solo/mute
 │   ├── Templates.swift          # plantillas worship
-│   └── ProjectStore.swift       # carpeta .worship (project.json + Audio/ + Peaks/)
+│   ├── ProjectStore.swift       # carpeta .worship (project.json + Audio/ + Peaks/)
+│   └── StandardMIDIFile.swift   # importar / exportar archivos .mid
 ├── App/
 │   ├── Audio/                   # AVAudioEngine: reproducción, grabación, click, AU, exportación
 │   ├── State/                   # AppModel (biblioteca) y Session (proyecto abierto, deshacer)
-│   └── UI/                      # SwiftUI: transporte, arreglo, mezclador, inspector, en vivo
+│   ├── UI/                      # SwiftUI: transporte, arreglo, mezclador, editor MIDI, ventanas de plugins
+│   ├── VST3/                    # (Mac) puente VST3 → Audio Unit, escáner y catálogo
+│   └── Testing/SelfTest.swift   # (Debug, Mac) prueba automática de la app real
+├── ThirdParty/vst3sdk/          # VST3 SDK de Steinberg 3.8.1 (MIT), solo lo necesario para alojar plugins
 └── Support/                     # entitlements de macOS
 ```
 
-**Cadena de audio por pista:** `AVAudioPlayerNode → EQ 3 bandas → Inserts AU → Fader (vol/pan) → Master`.
+### Prueba automática (Mac)
+
+La compilación Debug incluye una prueba que maneja la app real (crea un proyecto, graba MIDI simulado, usa el
+editor MIDI con teclado y mouse, carga AU y VST3, exporta…) y escribe `report.json` con capturas:
+
+```bash
+open -n "build/Build/Products/Debug/Worship DAW.app" --args -WorshipSelfTest /tmp/worship-selftest
+```
+
+**Cadena de audio por pista:** `AVAudioPlayerNode → EQ 3 bandas → Inserts AU/VST3 → Fader (vol/pan) → Master`.
 Todo el audio importado o grabado se convierte a 48 kHz estéreo float para que cualquier clip se
 reproduzca sin conversión en tiempo real y con sincronía de muestra entre pistas.
 
