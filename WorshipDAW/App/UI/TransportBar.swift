@@ -97,20 +97,28 @@ struct SongInfoChips: View {
     @State private var showTempo = false
 
     var body: some View {
-        Button { showTempo = true } label: {
-            HStack(spacing: 6) {
-                chip("\(Int(session.project.bpm.rounded()))", unit: "BPM")
-                chip(session.project.key, unit: "Tono")
-                chip("\(session.project.beatsPerBar)/4", unit: nil)
+        HStack(spacing: 6) {
+            Button { showTempo = true } label: {
+                HStack(spacing: 6) {
+                    chip(bpmText, unit: "BPM")
+                    chip(session.project.key, unit: "Tono")
+                    chip("\(session.project.beatsPerBar)/4", unit: nil)
+                }
             }
+            .buttonStyle(.plain)
+            TempoLockButton(session: session)
         }
-        .buttonStyle(.plain)
         .popover(isPresented: $showTempo) {
             SongSettingsForm(session: session)
                 .frame(minWidth: 280)
                 .padding()
                 .presentationCompactAdaptation(.popover)
         }
+    }
+
+    private var bpmText: String {
+        let bpm = session.project.bpm
+        return bpm == bpm.rounded() ? "\(Int(bpm))" : String(format: "%.1f", bpm)
     }
 
     private func chip(_ value: String, unit: String?) -> some View {
@@ -131,6 +139,28 @@ struct SongInfoChips: View {
     }
 }
 
+/// Candado junto al BPM: abierto = al cambiar el tempo se ajusta todo; cerrado = solo el tempo y la grilla.
+struct TempoLockButton: View {
+    @Bindable var session: Session
+
+    var body: some View {
+        let adjusts = session.project.tempoAdjustsTracks
+        Button {
+            session.edit { $0.tempoAdjustsTracks.toggle() }
+        } label: {
+            Image(systemName: adjusts ? "lock.open.fill" : "lock.fill")
+                .font(.system(size: 11, weight: .bold))
+                .frame(width: 26, height: 22)
+                .foregroundStyle(adjusts ? HW.goldHi : HW.faint)
+                .insetDisplay(radius: 3)
+        }
+        .buttonStyle(.plain)
+        .help(adjusts
+              ? "Al cambiar el BPM se ajusta todo al tempo nuevo (MIDI, audio, secciones, marcadores). Clic para cambiar solo el tempo y la grilla."
+              : "Al cambiar el BPM cambian solo el tempo y la grilla; las pistas quedan donde están. Clic para que se ajuste todo.")
+    }
+}
+
 struct SongSettingsForm: View {
     @Bindable var session: Session
 
@@ -145,13 +175,34 @@ struct SongSettingsForm: View {
             HStack {
                 Text("Tempo")
                 Spacer()
-                Stepper(value: Binding(
-                    get: { session.project.bpm },
-                    set: { bpm in session.edit { $0.bpm = min(300, max(20, bpm.rounded())) } }),
-                        in: 20...300, step: 1) {
-                    Text("\(Int(session.project.bpm)) BPM").monospacedDigit()
+                TextField("BPM", value: Binding(get: { session.project.bpm },
+                                                set: { session.setTempo(($0 * 10).rounded() / 10) }),
+                          format: .number.precision(.fractionLength(0...1)))
+                    .textFieldStyle(.roundedBorder)
+                    .multilineTextAlignment(.trailing)
+                    .monospacedDigit()
+                    .frame(width: 60)
+                Stepper("", value: Binding(get: { session.project.bpm },
+                                           set: { session.setTempo($0.rounded()) }),
+                        in: 20...300, step: 1)
+                    .labelsHidden()
+                Text("BPM").foregroundStyle(.secondary)
+            }
+            Toggle(isOn: Binding(get: { session.project.tempoAdjustsTracks },
+                                 set: { on in session.edit { $0.tempoAdjustsTracks = on } })) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Ajustar las pistas al tempo")
+                    Text(session.project.tempoAdjustsTracks
+                         ? "Al cambiar el BPM, el MIDI, el audio (sin cambiar la afinación), las secciones y los marcadores siguen en el mismo compás."
+                         : "Al cambiar el BPM cambian solo el tempo, la grilla y el click; las pistas no se mueven.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                .fixedSize()
+            }
+            if let progress = session.tempoAdjustProgress {
+                ProgressView("Ajustando el audio al tempo…", value: progress)
+                    .font(.caption)
             }
             HStack {
                 Text("Tonalidad")
@@ -256,7 +307,8 @@ struct TransportBar: View {
                     .font(.system(size: 13, weight: .bold))
                     .foregroundStyle(HW.text)
                     .lineLimit(1)
-                Text(session.statusMessage ?? "\(session.project.tracks.count) pistas · \(session.project.sections.count) secciones")
+                Text(session.tempoAdjustProgress.map { "Ajustando el audio al tempo… \(Int($0 * 100)) %" }
+                     ?? session.statusMessage ?? "\(session.project.tracks.count) pistas · \(session.project.sections.count) secciones")
                     .font(.system(size: 10.5))
                     .foregroundStyle(HW.dim)
                     .lineLimit(1)

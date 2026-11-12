@@ -210,3 +210,62 @@ final class WaveformCache {
         loading.removeAll()
     }
 }
+
+/// Estira (o comprime) un audio en el tiempo sin cambiar la afinación, para que siga un tempo nuevo.
+/// Render sin conexión con el estirador de Apple (AVAudioUnitTimePitch); no toca la placa de sonido.
+enum TempoStretcher {
+    /// `stretch` = duración nueva ÷ duración original (2 = el doble de largo, a la mitad del tempo).
+    static func render(source: URL, destination: URL, stretch: Double) throws {
+        let file = try AVAudioFile(forReading: source)
+        let format = file.processingFormat
+        let engine = AVAudioEngine()
+        let player = AVAudioPlayerNode()
+        let timePitch = AVAudioUnitTimePitch()
+        timePitch.rate = Float(max(1.0 / 32, min(32, 1 / stretch)))
+        timePitch.overlap = 16                       // mejor calidad (más análisis por bloque)
+        engine.attach(player)
+        engine.attach(timePitch)
+        try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 4096)
+        engine.connect(player, to: timePitch, format: format)
+        engine.connect(timePitch, to: engine.mainMixerNode, format: format)
+        try engine.start()
+        defer { engine.stop() }
+        player.scheduleFile(file, at: nil)
+        player.play()
+
+        let total = AVAudioFramePosition((Double(file.length) * stretch).rounded())
+        let skip = AVAudioFramePosition((timePitch.auAudioUnit.latency * format.sampleRate).rounded())
+        try? FileManager.default.removeItem(at: destination)
+        let output = try AVAudioFile(forWriting: destination, settings: format.settings,
+                                     commonFormat: .pcmFormatFloat32, interleaved: format.isInterleaved)
+        guard let buffer = AVAudioPCMBuffer(pcmFormat: engine.manualRenderingFormat, frameCapacity: 4096) else {
+            throw EngineError.exportFailed("sin memoria")
+        }
+        var rendered: AVAudioFramePosition = 0
+        var written: AVAudioFramePosition = 0
+        while written < total {
+            let status = try engine.renderOffline(4096, to: buffer)
+            guard status == .success else {
+                if status == .error { throw EngineError.exportFailed("error al estirar el audio") }
+                continue
+            }
+            // Descartar el retardo del estirador (si lo tiene) y escribir solo hasta el largo pedido.
+            let frames = AVAudioFramePosition(buffer.frameLength)
+            let from = max(0, skip - rendered)
+            rendered += frames
+            guard from < frames else { continue }
+            let count = min(frames - from, total - written)
+            if from == 0 && count == frames {
+                try output.write(from: buffer)
+            } else if let slice = AVAudioPCMBuffer(pcmFormat: buffer.format, frameCapacity: AVAudioFrameCount(count)),
+                      let src = buffer.floatChannelData, let dst = slice.floatChannelData {
+                slice.frameLength = AVAudioFrameCount(count)
+                for c in 0..<Int(buffer.format.channelCount) {
+                    dst[c].update(from: src[c] + Int(from), count: Int(count))
+                }
+                try output.write(from: slice)
+            }
+            written += count
+        }
+    }
+}

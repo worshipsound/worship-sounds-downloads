@@ -122,8 +122,25 @@ public struct Clip: Identifiable, Codable, Hashable, Sendable {
     /// Duración total del archivo fuente (para limitar el recorte).
     public var sourceDuration: TimeInterval
     public var gainDB: Double
+    /// Archivo original cuando `fileName` es una versión estirada al tempo de la canción.
+    public var sourceFileName: String? = nil
+    /// Cuánto se estiró el audio original para seguir el tempo (duración en la canción ÷ duración original).
+    public var stretch: Double = 1
 
     public var end: TimeInterval { start + duration }
+
+    /// Archivo grabado o importado, sin estirar.
+    public var originalFileName: String { sourceFileName ?? fileName }
+
+    /// Archivo que debería sonar para el estiramiento actual (el original si no hay estiramiento).
+    public var requiredFileName: String {
+        abs(stretch - 1) < 1e-4 ? originalFileName : Clip.stretchedFileName(originalFileName, stretch: stretch)
+    }
+
+    public static func stretchedFileName(_ original: String, stretch: Double) -> String {
+        let base = (original as NSString).deletingPathExtension
+        return "\(base)@x\(String(format: "%.5f", stretch)).caf"
+    }
 
     public init(id: UUID = UUID(), name: String, fileName: String, start: TimeInterval,
                 offset: TimeInterval = 0, duration: TimeInterval, sourceDuration: TimeInterval? = nil,
@@ -136,6 +153,23 @@ public struct Clip: Identifiable, Codable, Hashable, Sendable {
         self.duration = duration
         self.sourceDuration = sourceDuration ?? (offset + duration)
         self.gainDB = gainDB
+    }
+}
+
+extension Clip {
+    /// Lectura tolerante: los proyectos anteriores al ajuste de tempo siguen abriendo.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        fileName = try c.decode(String.self, forKey: .fileName)
+        start = try c.decode(TimeInterval.self, forKey: .start)
+        offset = try c.decodeIfPresent(TimeInterval.self, forKey: .offset) ?? 0
+        duration = try c.decode(TimeInterval.self, forKey: .duration)
+        sourceDuration = try c.decodeIfPresent(TimeInterval.self, forKey: .sourceDuration) ?? (offset + duration)
+        gainDB = try c.decodeIfPresent(Double.self, forKey: .gainDB) ?? 0
+        sourceFileName = try c.decodeIfPresent(String.self, forKey: .sourceFileName)
+        stretch = try c.decodeIfPresent(Double.self, forKey: .stretch) ?? 1
     }
 }
 
@@ -379,6 +413,8 @@ public struct Project: Identifiable, Codable, Hashable, Sendable {
     public var masterVolumeDB: Double
     /// Plugins de la salida general (Master), en orden.
     public var masterInserts: [PluginRef] = []
+    /// Al cambiar el BPM, ¿se ajustan las pistas (MIDI, audio, secciones, marcadores) o solo la grilla?
+    public var tempoAdjustsTracks: Bool = true
     public var createdAt: Date
     public var modifiedAt: Date
 
@@ -432,7 +468,7 @@ public struct Project: Identifiable, Codable, Hashable, Sendable {
 
     /// Todos los archivos de audio referenciados por el proyecto.
     public var referencedAudioFiles: Set<String> {
-        Set(tracks.flatMap { $0.clips.map(\.fileName) })
+        Set(tracks.flatMap { $0.clips.flatMap { [$0.fileName, $0.originalFileName] } })
     }
 }
 
@@ -454,6 +490,7 @@ extension Project {
         clickVolumeDB = try c.decodeIfPresent(Double.self, forKey: .clickVolumeDB) ?? -6
         masterVolumeDB = try c.decodeIfPresent(Double.self, forKey: .masterVolumeDB) ?? 0
         masterInserts = try c.decodeIfPresent([PluginRef].self, forKey: .masterInserts) ?? []
+        tempoAdjustsTracks = try c.decodeIfPresent(Bool.self, forKey: .tempoAdjustsTracks) ?? true
         createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
         modifiedAt = try c.decodeIfPresent(Date.self, forKey: .modifiedAt) ?? Date()
     }

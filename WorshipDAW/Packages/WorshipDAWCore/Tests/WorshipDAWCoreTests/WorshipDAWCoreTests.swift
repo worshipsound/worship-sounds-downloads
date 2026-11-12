@@ -499,3 +499,71 @@ final class RoutingTests: XCTestCase {
         XCTAssertTrue(old.tracks[0].sends.isEmpty)
     }
 }
+
+final class TempoTests: XCTestCase {
+    private func project() -> Project {
+        var p = Project(name: "Tempo", bpm: 120)          // 2 s por compás
+        let audio = p.addTrack(name: "Voz")
+        p.addClip(Clip(name: "Toma", fileName: "voz.caf", start: 4, offset: 1, duration: 6, sourceDuration: 10), toTrack: audio.id)
+        let keys = p.addTrack(name: "Piano", role: .instrument)
+        p.addMIDIClip(MIDIClip(name: "A", start: 2, duration: 4, notes: [MIDINote(pitch: 60, velocity: 100, start: 1, duration: 0.5)]),
+                      toTrack: keys.id)
+        p.sections = [SongSection(kind: .verse, start: 0, length: 16)]
+        p.markers = [Marker(number: 1, time: 8)]
+        p.loop = LoopRegion(start: 4, end: 8, isEnabled: true)
+        return p
+    }
+
+    func testAdjustKeepsEverythingOnTheSameBar() {
+        var p = project()
+        let barBefore = p.timeline.barBeat(at: p.tracks[1].midiClips[0].start).bar
+        p.setTempo(60, adjustTracks: true)                 // la mitad de rápido: todo dura el doble
+        XCTAssertEqual(p.bpm, 60)
+        XCTAssertEqual(p.timeline.barBeat(at: p.tracks[1].midiClips[0].start).bar, barBefore)
+        XCTAssertEqual(p.tracks[1].midiClips[0].start, 4, accuracy: 1e-9)
+        XCTAssertEqual(p.tracks[1].midiClips[0].notes[0].start, 2, accuracy: 1e-9)
+        XCTAssertEqual(p.tracks[1].midiClips[0].notes[0].duration, 1, accuracy: 1e-9)
+        XCTAssertEqual(p.sections[0].length, 32, accuracy: 1e-9)
+        XCTAssertEqual(p.markers[0].time, 16, accuracy: 1e-9)
+        XCTAssertEqual(p.loop.end, 16, accuracy: 1e-9)
+        let clip = p.tracks[0].clips[0]
+        XCTAssertEqual(clip.start, 8, accuracy: 1e-9)
+        XCTAssertEqual(clip.duration, 12, accuracy: 1e-9)
+        XCTAssertEqual(clip.offset, 2, accuracy: 1e-9)
+        XCTAssertEqual(clip.stretch, 2, accuracy: 1e-9)
+        XCTAssertEqual(clip.originalFileName, "voz.caf")
+        XCTAssertEqual(clip.requiredFileName, "voz@x2.00000.caf")
+        XCTAssertEqual(p.pendingStretches.map(\.target), ["voz@x2.00000.caf"])
+    }
+
+    func testOnlyGridDoesNotMoveTracks() {
+        var p = project()
+        p.setTempo(90, adjustTracks: false)
+        XCTAssertEqual(p.bpm, 90)
+        XCTAssertEqual(p.tracks[0].clips[0].start, 4, accuracy: 1e-9)
+        XCTAssertEqual(p.tracks[1].midiClips[0].start, 2, accuracy: 1e-9)
+        XCTAssertEqual(p.markers[0].time, 8, accuracy: 1e-9)
+        XCTAssertEqual(p.tracks[0].clips[0].stretch, 1)
+        XCTAssertTrue(p.pendingStretches.isEmpty)
+    }
+
+    func testBackToOriginalTempoUsesTheOriginalFile() {
+        var p = project()
+        p.setTempo(100, adjustTracks: true)
+        p.applyStretchedFiles { _ in true }
+        XCTAssertNotEqual(p.tracks[0].clips[0].fileName, "voz.caf")
+        p.setTempo(120, adjustTracks: true)
+        XCTAssertEqual(p.tracks[0].clips[0].stretch, 1, accuracy: 1e-9)
+        XCTAssertEqual(p.tracks[0].clips[0].requiredFileName, "voz.caf")
+        p.applyStretchedFiles { _ in true }
+        XCTAssertEqual(p.tracks[0].clips[0].fileName, "voz.caf")
+        XCTAssertEqual(p.tracks[0].clips[0].start, 4, accuracy: 1e-9)
+    }
+
+    func testOldClipsDecodeWithoutStretch() throws {
+        let json = #"{"id":"6B1D3C47-6C3B-4E4E-9E0A-2F1C33B3A001","name":"a","fileName":"a.caf","start":1,"offset":0,"duration":2,"sourceDuration":2,"gainDB":0}"#
+        let clip = try JSONDecoder().decode(Clip.self, from: Data(json.utf8))
+        XCTAssertEqual(clip.stretch, 1)
+        XCTAssertNil(clip.sourceFileName)
+    }
+}

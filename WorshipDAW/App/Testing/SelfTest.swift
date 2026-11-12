@@ -406,6 +406,9 @@ enum SelfTest {
             // 7b. Escucharse con los plugins (auriculares de la pista).
             await testMonitoring(session)
 
+            // 7c. Tempo: ajustar todo (MIDI, secciones, audio estirado) o solo la grilla; posición para los plugins.
+            await testTempo(session)
+
             // 8. VST3: instrumento y efecto reales, sonido, ventanas, estado y exportación.
             await testVST3(session)
 
@@ -559,6 +562,127 @@ enum SelfTest {
                   saved?.tracks.first { $0.id == source.id }?.sends.contains { $0.destinationID == busID } == true
                       && saved?.masterInserts.isEmpty == false && saved?.masterInserts.first?.state != nil,
                   "\(saved?.masterInserts.count ?? 0) plugin(s) en el master")
+        }
+
+        /// Primer golpe fuerte (> 0,4) después de `after` segundos, en segundos.
+        func onsets(in url: URL) -> [Double] {
+            guard let file = try? AVAudioFile(forReading: url),
+                  let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)),
+                  (try? file.read(into: buffer)) != nil, let data = buffer.floatChannelData?[0] else { return [] }
+            var found: [Double] = []
+            var last = -10.0
+            let rate = file.processingFormat.sampleRate
+            for i in 0..<Int(buffer.frameLength) where abs(data[i]) > 0.4 {
+                let t = Double(i) / rate
+                if t - last > 0.5 { found.append(t) }
+                last = t
+            }
+            return found
+        }
+
+        /// Lo que el plugin (AUv2) recibe del DAW al pedir tiempo y tempo por sus host callbacks.
+        func hostBeatAndTempo(_ unit: AVAudioUnit) -> (beat: Double, tempo: Double) {
+            var info = HostCallbackInfo()
+            var size = UInt32(MemoryLayout<HostCallbackInfo>.size)
+            guard AudioUnitGetProperty(unit.audioUnit, kAudioUnitProperty_HostCallbacks, kAudioUnitScope_Global, 0,
+                                       &info, &size) == noErr, let proc = info.beatAndTempoProc else { return (0, 0) }
+            var beat = 0.0, tempo = 0.0
+            _ = proc(info.hostUserData, &beat, &tempo)
+            return (beat, tempo)
+        }
+
+        func testTempo(_ session: Session) async {
+            let bpm = session.project.bpm                              // 96
+            let bar = session.project.timeline.secondsPerBar           // 2,5 s
+            // Audio de prueba: golpes al comienzo de los compases 2, 3 y 4 (y un tono suave de fondo).
+            let rate = session.project.sampleRate
+            let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 2)!
+            let frames = AVAudioFrameCount(rate * bar * 5)
+            let url = out.appendingPathComponent("golpes.caf")
+            if let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames) {
+                buffer.frameLength = frames
+                for c in 0..<2 {
+                    let d = buffer.floatChannelData![c]
+                    for i in 0..<Int(frames) { d[i] = 0.05 * sin(Float(i) * 2 * .pi * 220 / Float(rate)) }
+                    for b in 1...3 {
+                        let s0 = Int(Double(b) * bar * rate)
+                        for k in 0..<240 { d[s0 + k] = k % 2 == 0 ? 0.9 : -0.9 }
+                    }
+                }
+                try? FileManager.default.removeItem(at: url)
+                if let file = try? AVAudioFile(forWriting: url, settings: format.settings, commonFormat: .pcmFormatFloat32, interleaved: false) {
+                    try? file.write(from: buffer)
+                }
+            }
+            session.addTrack()
+            guard let audioTrack = session.selectedTrackID else { return }
+            session.importAudio(urls: [url], to: audioTrack, at: 0)
+            let imported = await waitUntil(15) { session.project.tracks.first { $0.id == audioTrack }?.clips.isEmpty == false }
+            guard imported, let midiTrack = session.project.tracks.first(where: { $0.isInstrument && !$0.midiClips.isEmpty }),
+                  let midiClip = midiTrack.midiClips.first else {
+                check("Tempo: preparar audio y MIDI", false)
+                return
+            }
+            let timeline = session.project.timeline
+            let midiBar = timeline.barBeat(at: midiClip.start)
+            let sectionBars = session.project.sections.map { timeline.barBeat(at: $0.start).bar }
+
+            // Candado abierto: se ajusta todo.
+            session.edit(undoable: false) { $0.tempoAdjustsTracks = true }
+            session.setTempo(120)
+            let newTimeline = session.project.timeline
+            let movedMIDI = session.project.tracks.first { $0.id == midiTrack.id }?.midiClips.first { $0.id == midiClip.id }
+            check("Tempo 96 → 120: el MIDI y las secciones siguen en el mismo compás",
+                  movedMIDI.map { newTimeline.barBeat(at: $0.start) == midiBar } == true
+                      && session.project.sections.map { newTimeline.barBeat(at: $0.start).bar } == sectionBars,
+                  "ítem MIDI en \(midiBar.bar).\(midiBar.beat)")
+            let adjusted = await waitUntil(60) { session.tempoAdjustProgress == nil }
+            let clip = session.project.tracks.first { $0.id == audioTrack }?.clips.first
+            let stretchedURL = clip.map { ProjectStore.audioDirectory(of: session.url).appendingPathComponent($0.fileName) }
+            let found = stretchedURL.map(onsets(in:)) ?? []
+            let expected = [1.0, 2.0, 3.0].map { $0 * newTimeline.secondsPerBar }     // compases 2, 3 y 4 a 120 BPM
+            let aligned = found.count >= 3 && zip(found, expected).allSatisfy { abs($0 - $1) < 0.015 }
+            check("El audio se estira al tempo nuevo y sus golpes caen en los compases", adjusted && clip?.fileName == clip?.requiredFileName && aligned,
+                  "golpes en " + found.prefix(3).map { String(format: "%.3f", $0) }.joined(separator: ", ")
+                      + " (esperado " + expected.map { String(format: "%.3f", $0) }.joined(separator: ", ") + ")")
+
+            // Volver al tempo original: vuelve el archivo original.
+            session.setTempo(bpm)
+            _ = await waitUntil(30) { session.tempoAdjustProgress == nil }
+            let back = session.project.tracks.first { $0.id == audioTrack }?.clips.first
+            check("Volver a \(Int(bpm)) BPM usa el audio original", back?.fileName == back?.originalFileName && abs((back?.start ?? 1)) < 1e-6)
+
+            // Candado cerrado: solo cambia el tempo y la grilla.
+            session.edit(undoable: false) { $0.tempoAdjustsTracks = false }
+            let before = session.project.tracks.first { $0.id == midiTrack.id }?.midiClips.first?.start
+            session.setTempo(110)
+            let after = session.project.tracks.first { $0.id == midiTrack.id }?.midiClips.first?.start
+            let audioAfter = session.project.tracks.first { $0.id == audioTrack }?.clips.first
+            check("Candado cerrado: cambia solo el tempo, las pistas no se mueven",
+                  session.project.bpm == 110 && before == after && audioAfter?.stretch == 1 && session.tempoAdjustProgress == nil)
+            session.setTempo(bpm)
+            session.edit(undoable: false) { $0.tempoAdjustsTracks = true }
+
+            // Plugins: reciben la posición del cursor (compás 5 = tiempo 16) y el tempo.
+            session.seek(to: session.project.timeline.secondsPerBar * 4)
+            var beat = 0.0, tempo = 0.0
+            if let unit = session.audio.pluginUnit(trackID: midiTrack.id, pluginID: midiTrack.instrument?.id ?? UUID()) {
+                (beat, tempo) = hostBeatAndTempo(unit)
+            }
+            let instrumentUnit = session.audio.pluginUnit(trackID: midiTrack.id, pluginID: midiTrack.instrument?.id ?? UUID())
+            check("Los plugins reciben tempo y posición (cursor en el compás 5)", abs(beat - 16) < 1e-6 && abs(tempo - bpm) < 1e-6,
+                  String(format: "tiempo %.2f a %.0f BPM", beat, tempo)
+                      + " · plugin \(instrumentUnit.map { $0.name } ?? "no encontrado") en \(midiTrack.name), HostSync \(String(format: "%.2f", HostSync.shared.snapshot().beats))")
+            session.play()
+            await wait(1.0)
+            var playingBeat = 0.0
+            if let unit = session.audio.pluginUnit(trackID: midiTrack.id, pluginID: midiTrack.instrument?.id ?? UUID()) {
+                playingBeat = hostBeatAndTempo(unit).beat
+            }
+            session.stop()
+            check("Al dar Play, los plugins avanzan desde el cursor", playingBeat > 16.5 && playingBeat < 19,
+                  String(format: "tiempo %.2f después de 1 s", playingBeat))
+            session.seek(to: 0)
         }
 
         func testMonitoring(_ session: Session) async {

@@ -73,6 +73,8 @@ final class Session {
     private(set) var playExtent: TimeInterval = 0
     /// Toma en curso, dibujada en vivo mientras se graba.
     private(set) var liveRecording: LiveRecordingPreview?
+    /// Avance del ajuste del audio a un tempo nuevo (0…1); nil cuando no hay nada que ajustar.
+    private(set) var tempoAdjustProgress: Double?
 
     @ObservationIgnored private var undoStack: [Project] = []
     @ObservationIgnored private var redoStack: [Project] = []
@@ -83,6 +85,7 @@ final class Session {
     @ObservationIgnored private var meterStopTask: Task<Void, Never>?
     @ObservationIgnored private var cachedPluginStates: [UUID: Data] = [:]
     @ObservationIgnored private var lastLivePreview: TimeInterval = 0
+    @ObservationIgnored private var stretchTask: Task<Void, Never>?
     /// Mientras suena o se graba, macOS no debe frenar la app (App Nap) aunque esté en segundo plano.
     @ObservationIgnored private var transportActivity: NSObjectProtocol?
     @ObservationIgnored private var lastStateCapture = Date.distantPast
@@ -103,6 +106,7 @@ final class Session {
         do { try audio.start() } catch { errorMessage = error.localizedDescription }
         refreshLiveMIDI()
         refreshCurrentSection()
+        updateStretchedAudio()
     }
 
     func close() {
@@ -195,12 +199,78 @@ final class Session {
         guard let previous = undoStack.popLast() else { return }
         redoStack.append(project)
         setProject(previous)
+        updateStretchedAudio()
     }
 
     func redo() {
         guard let next = redoStack.popLast() else { return }
         undoStack.append(project)
         setProject(next)
+        updateStretchedAudio()
+    }
+
+    // MARK: - Tempo
+
+    /// Cambia el BPM. Con "Ajustar pistas al tempo" (lo normal) todo queda en el mismo compás: MIDI, secciones,
+    /// marcadores, el cursor y el audio, que se estira sin cambiar la afinación. Si no, cambia solo la grilla.
+    func setTempo(_ bpm: Double) {
+        let old = project.bpm
+        let adjust = project.tempoAdjustsTracks
+        let wasPlaying = isPlaying
+        if wasPlaying { stop() }
+        edit { $0.setTempo(bpm, adjustTracks: adjust) }
+        guard project.bpm != old else { return }
+        if adjust {
+            let factor = old / project.bpm
+            editCursor *= factor
+            movePlayhead(to: editCursor)
+            updateStretchedAudio()
+        }
+        audio.tempoChanged(project)
+        if wasPlaying && tempoAdjustProgress == nil { play() }
+    }
+
+    /// Crea en segundo plano las versiones estiradas que falten y las pone a sonar.
+    /// Siempre se estira desde el archivo original (sin acumular pérdida de calidad).
+    func updateStretchedAudio() {
+        let jobs = project.pendingStretches
+        stretchTask?.cancel()
+        guard !jobs.isEmpty else {
+            tempoAdjustProgress = nil
+            return
+        }
+        tempoAdjustProgress = 0
+        let audioDir = ProjectStore.audioDirectory(of: url)
+        let peaksDir = ProjectStore.peaksDirectory(of: url)
+        stretchTask = Task { [weak self] in
+            // Esperar un instante: con el control de tempo se cambian varios BPM seguidos.
+            try? await Task.sleep(for: .milliseconds(450))
+            guard !Task.isCancelled else { return }
+            var failed: String?
+            for (index, job) in jobs.enumerated() {
+                guard !Task.isCancelled else { return }
+                let destination = audioDir.appendingPathComponent(job.target)
+                if !FileManager.default.fileExists(atPath: destination.path) {
+                    let source = audioDir.appendingPathComponent(job.original)
+                    let peaksURL = peaksDir.appendingPathComponent(job.target + ".peaks")
+                    do {
+                        try await Task.detached(priority: .userInitiated) {
+                            try TempoStretcher.render(source: source, destination: destination, stretch: job.stretch)
+                            try? WaveformPeaks.compute(from: destination).write(to: peaksURL)
+                        }.value
+                    } catch {
+                        failed = error.localizedDescription
+                    }
+                }
+                self?.tempoAdjustProgress = Double(index + 1) / Double(jobs.count)
+            }
+            guard !Task.isCancelled, let self else { return }
+            self.edit(undoable: false) { p in
+                p.applyStretchedFiles { FileManager.default.fileExists(atPath: audioDir.appendingPathComponent($0).path) }
+            }
+            self.tempoAdjustProgress = nil
+            if let failed { self.errorMessage = "No se pudo ajustar parte del audio al tempo: \(failed)" }
+        }
     }
 
     // MARK: - Guardado
@@ -279,6 +349,12 @@ final class Session {
     }
 
     func play() {
+        // Mientras el audio se ajusta al tempo nuevo, sonaría desfasado: esperar a que termine.
+        guard tempoAdjustProgress == nil else {
+            statusMessage = "Ajustando el audio al tempo nuevo…"
+            clearStatusSoon()
+            return
+        }
         startPlayback(from: editCursor)
     }
 
@@ -315,6 +391,7 @@ final class Session {
     func seek(to time: TimeInterval) {
         editCursor = max(0, time)
         movePlayhead(to: editCursor)
+        audio.locate(editCursor)
         if isPlaying && !isRecording {
             audio.play(project: project, from: playhead)
         }
@@ -546,6 +623,10 @@ final class Session {
 
     func exportMix() {
         guard exportProgress == nil else { return }
+        guard tempoAdjustProgress == nil else {
+            errorMessage = "Espera a que termine de ajustarse el audio al tempo nuevo para exportar."
+            return
+        }
         stop()
         let exportsDir = url.appendingPathComponent("Exports", isDirectory: true)
         try? FileManager.default.createDirectory(at: exportsDir, withIntermediateDirectories: true)

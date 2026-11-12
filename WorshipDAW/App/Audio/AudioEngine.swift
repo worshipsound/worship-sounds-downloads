@@ -170,6 +170,8 @@ final class AudioEngine {
         engine.attach(masterBus)
         connectMasterChain()
         connectMasterOutput()
+        // Cada bloque de audio marca la hora para los plugins que siguen el tempo (HostSync).
+        _ = engine.mainMixerNode.auAudioUnit.token(byAddingRenderObserver: Self.hostSyncObserver())
         // El medidor del master mide lo que sale (después de los plugins y el fader master).
         masterBus.installTap(onBus: 0, bufferSize: 1024, format: nil,
                              block: Self.meterTap(meters, id: MeterBank.masterID))
@@ -206,6 +208,7 @@ final class AudioEngine {
             engine.prepare()
             try engine.start()
             reportLatency()
+            attachHostSyncToAllPlugins()
         }
     }
 
@@ -236,6 +239,7 @@ final class AudioEngine {
             engine.prepare()
             try engine.start()
             reportLatency()
+            attachHostSyncToAllPlugins()
         } catch {
             onError?("No se pudo iniciar el dispositivo de audio: \(error.localizedDescription)")
             return
@@ -291,6 +295,7 @@ final class AudioEngine {
         syncMasterInserts()
 
         clickBus.outputVolume = project.isClickEnabled ? Decibels.toLinear(project.clickVolumeDB) : 0
+        updateHostSync(project)
         engine.mainMixerNode.outputVolume = 1
         masterBus.outputVolume = Decibels.toLinear(project.masterVolumeDB)
         for insert in masterInserts {
@@ -299,6 +304,46 @@ final class AudioEngine {
             }
         }
         updateMonitoring()
+    }
+
+    // MARK: - Tempo y posición para los plugins
+
+    private func updateHostSync(_ project: Project) {
+        HostSync.shared.update(tempo: project.bpm, beatsPerBar: project.beatsPerBar, sampleRate: format.sampleRate,
+                               loop: LoopRegionValues(start: project.loop.start, end: project.loop.end,
+                                                      isEnabled: project.loop.isEnabled))
+    }
+
+    /// Tempo y posición de la canción para todos los plugins cargados (ver HostSync).
+    func attachHostSyncToAllPlugins() {
+        for strip in strips.values {
+            for insert in strip.inserts { HostSync.shared.attach(to: insert.unit) }
+            if let instrument = strip.instrument { HostSync.shared.attach(to: instrument.unit) }
+        }
+        for insert in masterInserts { HostSync.shared.attach(to: insert.unit) }
+    }
+
+    /// El tempo cambió: los plugins (AU y VST3) reciben el nuevo.
+    func tempoChanged(_ project: Project) {
+        latestProject = project
+        updateHostSync(project)
+        #if os(macOS)
+        WSVST3Host.setTransportTempo(project.bpm, numerator: Int32(project.beatsPerBar), denominator: 4,
+                                     playing: isPlaying, positionSeconds: max(0, currentPosition))
+        #endif
+    }
+
+    /// El cursor se movió con el transporte detenido: los plugins se ubican ahí.
+    func locate(_ position: TimeInterval) {
+        guard !isPlaying else { return }
+        startPosition = position
+        HostSync.shared.locate(position)
+        #if os(macOS)
+        if let project = latestProject {
+            WSVST3Host.setTransportTempo(project.bpm, numerator: Int32(project.beatsPerBar), denominator: 4,
+                                         playing: false, positionSeconds: max(0, position))
+        }
+        #endif
     }
 
     // MARK: - Master: plugins de la salida general
@@ -372,6 +417,7 @@ final class AudioEngine {
             for new in loaded where new.unit.engine == nil { engine.attach(new.unit) }
             masterInserts = loaded
             connectMasterChain()
+            for insert in loaded { HostSync.shared.attach(to: insert.unit) }
             for insert in masterInserts {
                 insert.unit.auAudioUnit.shouldBypassEffect = insert.ref.isBypassed
             }
@@ -562,6 +608,7 @@ final class AudioEngine {
         if wasRunning {
             engine.prepare()
             try engine.start()
+            attachHostSyncToAllPlugins()
         }
     }
 
@@ -601,6 +648,7 @@ final class AudioEngine {
             }
             strip.inserts = loaded
             rebuildChain(strip)
+            for insert in loaded { HostSync.shared.attach(to: insert.unit) }
             strip.isLoadingInserts = false
             if strip.needsInsertResync {
                 strip.needsInsertResync = false
@@ -637,6 +685,7 @@ final class AudioEngine {
                     engine.attach(unit)
                     engine.connect(unit, to: strip.inMix, fromBus: 0, toBus: 2, format: format)
                     strip.instrument = (ref, unit)
+                    HostSync.shared.attach(to: unit)
                     refreshLiveMIDITargets()
                 }
             } catch {
@@ -750,6 +799,8 @@ final class AudioEngine {
         playStartPosition = position
         playStartHostTime = startHost
         isPlaying = true
+        updateHostSync(project)
+        HostSync.shared.play(from: position, hostTime: startHost)
         #if os(macOS)
         WSVST3Host.setTransportTempo(project.bpm, numerator: Int32(project.beatsPerBar), denominator: 4,
                                      playing: true, positionSeconds: max(0, position))
@@ -765,6 +816,7 @@ final class AudioEngine {
         midiScheduler.stop()
         stopPlayers()
         isPlaying = false
+        HostSync.shared.stop(at: max(0, startPosition))
         #if os(macOS)
         if let project = latestProject {
             WSVST3Host.setTransportTempo(project.bpm, numerator: Int32(project.beatsPerBar), denominator: 4,
@@ -920,6 +972,7 @@ final class AudioEngine {
             try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 4096)
             connectMasterOutput()
             try engine.start()
+            attachHostSyncToAllPlugins()
         } catch {
             throw EngineError.exportFailed(error.localizedDescription)
         }
@@ -981,6 +1034,14 @@ final class AudioEngine {
     }
 
     // MARK: - Bloques de tap (no aislados al MainActor: corren en hilos de audio)
+
+    nonisolated private static func hostSyncObserver() -> AURenderObserver {
+        { flags, timestamp, _, _ in
+            if flags.contains(.unitRenderAction_PreRender), timestamp.pointee.mFlags.contains(.hostTimeValid) {
+                HostSync.shared.renderCycle(hostTime: timestamp.pointee.mHostTime)
+            }
+        }
+    }
 
     nonisolated private static func meterTap(_ meters: MeterBank, id: UUID) -> AVAudioNodeTapBlock {
         { buffer, _ in

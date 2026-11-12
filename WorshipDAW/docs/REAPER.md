@@ -29,6 +29,8 @@ Estado: ✅ hecho · 🟡 parcial · ⏳ pendiente
 | Cuenta previa antes de grabar. | 0, 1 o 2 compases; la cuenta no queda en la toma. | ✅ |
 | Botón FX: cadena de plugins por pista. | Inserts por pista en el mezclador. | ✅ |
 | Sends/receives y buses. | Pista de envío (bus) con sus efectos; "Recibe de" para adherir pistas; cada envío con nivel, antes/después del fader y silencio. El solo conserva la reverb de la pista en solo; no se pueden armar circuitos. | ✅ |
+| Cambio de tempo con timebase "beats" (posición, largo y estirado del audio) o solo la grilla. | Candado junto al BPM: abierto = todo se ajusta (el audio se estira sin cambiar la afinación, con el estirador de Apple); cerrado = solo tempo y grilla. | ✅ |
+| Tempo, compás y posición para los plugins (sincronía de grooves, arpegiadores, delays). | AU (host callbacks y bloques de AUv3) y VST3 (ProcessContext), desde el cursor. | ✅ |
 | FX en el master. | Plugins del master (mezcla → plugins → fader master → salida), con "+" en el canal Master. | ✅ |
 | Carpetas (folder tracks). | — | ⏳ |
 | Envolventes / automatización (volumen, paneo, parámetros de plugins). | — | ⏳ |

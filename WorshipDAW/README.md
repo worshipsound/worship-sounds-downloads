@@ -8,6 +8,7 @@ y **una sola base de código para Mac y iPhone/iPad** (SwiftUI + AVAudioEngine).
 | Área | Funciones |
 |---|---|
 | **Proyectos** | Plantillas worship (Banda completa, Acústico, Voces, Multitracks en vivo), BPM, tonalidad, compás. Autoguardado. Deshacer/Rehacer. |
+| **Tempo** | Al cambiar el BPM todo sigue en el mismo compás: MIDI, secciones, marcadores y audio (se estira sin cambiar la afinación, siempre desde el original). Con el candado 🔒 junto al BPM cambia solo el tempo y la grilla. Los plugins que siguen el tempo (baterías con grooves, arpegiadores, delays) reciben tempo, compás y posición: arrancan desde el cursor, en sincronía. |
 | **Arreglo** | Línea de tiempo con regla de compases, grilla con *snap*, zoom (pinch / ⌘+ / ⌘−), seguir cursor. |
 | **Estructura** | Secciones de canción (Intro, Verso, Pre‑Coro, Coro, Puente, Interludio, Tag, Vamp, Final) con colores; clic para saltar, "Repetir esta sección" para ensayar. |
 | **Clips** | Importar (wav, aiff, mp3, m4a, caf…) desde archivo o arrastrando; mover (también entre pistas), recortar bordes, dividir (S), duplicar, eliminar. Formas de onda en caché. Varios archivos a la vez = una pista por stem. |
