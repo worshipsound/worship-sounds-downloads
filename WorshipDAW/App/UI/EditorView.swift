@@ -269,6 +269,16 @@ struct EditorView: View {
     // MARK: Atajos de teclado por defecto de REAPER (teclas sin ⌘; los de ⌘ están en los menús)
 
     private func handleKey(_ press: KeyPress) -> KeyPress.Result {
+        if press.modifiers == .command {
+            // Teclado del iPad: ⌘C, ⌘X, ⌘V, ⌘A sobre los ítems.
+            switch press.characters.lowercased() {
+            case "c": return handleShortcut(.copy) ? .handled : .ignored
+            case "x": return handleShortcut(.cut) ? .handled : .ignored
+            case "v": return handleShortcut(.paste) ? .handled : .ignored
+            case "a": return handleShortcut(.selectAll) ? .handled : .ignored
+            default: return .ignored
+            }
+        }
         guard press.modifiers.isEmpty || press.modifiers == .shift else { return .ignored }
         let key: ShortcutKey
         switch press.key {
@@ -296,6 +306,16 @@ struct EditorView: View {
         case .escape:
             session.clearTimeSelection()
             session.selectedClipID = nil
+        case .copy:
+            guard !session.selectedClipIDs.isEmpty else { return false }
+            session.copySelection()
+        case .cut:
+            guard !session.selectedClipIDs.isEmpty else { return false }
+            session.cutSelection()
+        case .paste:
+            guard session.clipboard != nil else { return false }
+            session.paste()
+        case .selectAll: session.selectAllItems()
         case .left: session.seek(to: max(0, session.editCursor - timeline.secondsPerBar))
         case .right: session.seek(to: session.editCursor + timeline.secondsPerBar)
         case .character(let ch):
@@ -332,6 +352,8 @@ func endTextEditing() {
 /// Tecla de atajo del editor, independiente de la plataforma.
 enum ShortcutKey {
     case space, home, end, delete, escape, left, right
+    /// ⌘C, ⌘X, ⌘V y ⌘A sobre los ítems del arreglo (en los campos de texto siguen copiando texto).
+    case copy, cut, paste, selectAll
     case character(String)
 }
 
@@ -363,9 +385,21 @@ final class EditorKeyboardMonitor {
 
     private func handle(_ event: NSEvent) -> Bool {
         guard let handler, let window = event.window, window.isKeyWindow else { return false }
+        let isSpace = event.keyCode == 49
+        let modifiers = event.modifierFlags.intersection([.command, .control, .option, .shift])
+        if modifiers == .command, !PluginWindowManager.shared.isPluginWindow(window),
+           window === editorWindow, window.attachedSheet == nil, !(window.firstResponder is NSTextView) {
+            // ⌘C / ⌘X / ⌘V / ⌘A: copiar, cortar, pegar y seleccionar ítems (como Ctrl+C/V en REAPER).
+            switch event.charactersIgnoringModifiers?.lowercased() {
+            case "c": return handler(.copy)
+            case "x": return handler(.cut)
+            case "v": return handler(.paste)
+            case "a": return handler(.selectAll)
+            default: return false
+            }
+        }
         // Con ⌘, ⌃ o ⌥ es un atajo de menú (o del sistema), no uno de estos.
         guard event.modifierFlags.intersection([.command, .control, .option]).isEmpty else { return false }
-        let isSpace = event.keyCode == 49
 
         if PluginWindowManager.shared.isPluginWindow(window) {
             // En la ventana de un plugin solo Espacio controla el transporte,

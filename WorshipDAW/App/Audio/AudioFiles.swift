@@ -61,6 +61,9 @@ enum AudioConverterService {
         let ratio = format.sampleRate / inFormat.sampleRate
         let outCapacity = AVAudioFrameCount(Double(chunk) * ratio) + 4096
         var reachedEnd = false
+        // Cuadros escritos: `output.length` no cuenta lo que el archivo todavía tiene en memoria sin guardar
+        // (antes se perdían los últimos ~75 ms de cada audio importado o grabado).
+        var written: AVAudioFramePosition = 0
 
         while true {
             guard let outBuffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: outCapacity) else {
@@ -92,11 +95,12 @@ enum AudioConverterService {
             }
             if outBuffer.frameLength > 0 {
                 try output.write(from: outBuffer)
+                written += AVAudioFramePosition(outBuffer.frameLength)
             }
             if status == .endOfStream { break }
             if status == .inputRanDry && reachedEnd { break }
         }
-        return Double(output.length) / format.sampleRate
+        return Double(max(written, output.length)) / format.sampleRate
     }
 }
 
@@ -266,6 +270,126 @@ enum TempoStretcher {
                 try output.write(from: slice)
             }
             written += count
+        }
+    }
+}
+
+/// Crea la versión procesada de un clip a partir de su archivo original: canales (mono, solo izquierdo,
+/// ensanchar…), reversa y estiramiento al tempo, en ese orden. Sin conexión: no toca la placa de sonido.
+enum ClipRenderer {
+    static func render(source: URL, destination: URL, job: AudioRenderJob) throws {
+        enum Step { case channels(ClipChannelMode), reverse, stretch(Double) }
+        var steps: [Step] = []
+        if job.channelMode != .normal { steps.append(.channels(job.channelMode)) }
+        if job.reversed { steps.append(.reverse) }
+        if abs(job.stretch - 1) >= 1e-4 { steps.append(.stretch(job.stretch)) }
+
+        let fm = FileManager.default
+        var temporary: [URL] = []
+        defer { for url in temporary { try? fm.removeItem(at: url) } }
+        var current = source
+        for (index, step) in steps.enumerated() {
+            let output: URL
+            if index == steps.count - 1 {
+                output = destination
+            } else {
+                output = destination.deletingLastPathComponent()
+                    .appendingPathComponent(".procesando-\(UUID().uuidString).caf")
+                temporary.append(output)
+            }
+            try? fm.removeItem(at: output)
+            switch step {
+            case .channels(let mode): try applyChannels(source: current, destination: output, mode: mode)
+            case .reverse: try reverse(source: current, destination: output)
+            case .stretch(let stretch): try TempoStretcher.render(source: current, destination: output, stretch: stretch)
+            }
+            current = output
+        }
+        if steps.isEmpty, source != destination {
+            try? fm.removeItem(at: destination)
+            try fm.copyItem(at: source, to: destination)
+        }
+    }
+
+    private static let chunk: AVAudioFrameCount = 65_536
+
+    private static func stereoFormat(of file: AVAudioFile) -> AVAudioFormat {
+        AVAudioFormat(standardFormatWithSampleRate: file.processingFormat.sampleRate, channels: 2)!
+    }
+
+    private static func makeBuffers(input: AVAudioFile) throws -> (AVAudioPCMBuffer, AVAudioPCMBuffer, AVAudioFormat) {
+        let outFormat = stereoFormat(of: input)
+        guard let inBuffer = AVAudioPCMBuffer(pcmFormat: input.processingFormat, frameCapacity: chunk),
+              let outBuffer = AVAudioPCMBuffer(pcmFormat: outFormat, frameCapacity: chunk) else {
+            throw AudioFileError.conversionFailed("sin memoria")
+        }
+        return (inBuffer, outBuffer, outFormat)
+    }
+
+    /// Mono, solo un canal, intercambiar o ensanchar (de mono a estéreo con un pequeño retardo en el derecho).
+    static func applyChannels(source: URL, destination: URL, mode: ClipChannelMode) throws {
+        let input = try AVAudioFile(forReading: source)
+        let (inBuffer, outBuffer, outFormat) = try makeBuffers(input: input)
+        let output = try AVAudioFile(forWriting: destination, settings: outFormat.settings,
+                                     commonFormat: .pcmFormatFloat32, interleaved: false)
+        let channels = Int(input.processingFormat.channelCount)
+        // Ensanchar: el derecho llega 12 ms después (efecto Haas), suena abierto sin cambiar el tono.
+        let delay = max(1, Int(input.processingFormat.sampleRate * 0.012))
+        var history = [Float](repeating: 0, count: delay)
+        var historyIndex = 0
+        while input.framePosition < input.length {
+            try input.read(into: inBuffer, frameCount: chunk)
+            let n = Int(inBuffer.frameLength)
+            guard n > 0, let src = inBuffer.floatChannelData, let dst = outBuffer.floatChannelData else { break }
+            let l = src[0], r = src[min(1, channels - 1)]
+            let outL = dst[0], outR = dst[1]
+            for i in 0..<n {
+                switch mode {
+                case .normal:
+                    outL[i] = l[i]; outR[i] = r[i]
+                case .mono:
+                    let m = (l[i] + r[i]) * 0.5
+                    outL[i] = m; outR[i] = m
+                case .left:
+                    outL[i] = l[i]; outR[i] = l[i]
+                case .right:
+                    outL[i] = r[i]; outR[i] = r[i]
+                case .swap:
+                    outL[i] = r[i]; outR[i] = l[i]
+                case .wide:
+                    let m = channels > 1 ? (l[i] + r[i]) * 0.5 : l[i]
+                    outL[i] = m
+                    outR[i] = history[historyIndex]
+                    history[historyIndex] = m
+                    historyIndex = (historyIndex + 1) % delay
+                }
+            }
+            outBuffer.frameLength = AVAudioFrameCount(n)
+            try output.write(from: outBuffer)
+        }
+    }
+
+    /// El audio al revés (se lee el archivo desde el final, por bloques).
+    static func reverse(source: URL, destination: URL) throws {
+        let input = try AVAudioFile(forReading: source)
+        let (inBuffer, outBuffer, outFormat) = try makeBuffers(input: input)
+        let output = try AVAudioFile(forWriting: destination, settings: outFormat.settings,
+                                     commonFormat: .pcmFormatFloat32, interleaved: false)
+        let channels = Int(input.processingFormat.channelCount)
+        var end = input.length
+        while end > 0 {
+            let start = max(0, end - AVAudioFramePosition(chunk))
+            input.framePosition = start
+            try input.read(into: inBuffer, frameCount: AVAudioFrameCount(end - start))
+            let n = Int(inBuffer.frameLength)
+            guard n > 0, let src = inBuffer.floatChannelData, let dst = outBuffer.floatChannelData else { break }
+            for c in 0..<2 {
+                let from = src[min(c, channels - 1)], to = dst[c]
+                for i in 0..<n { to[i] = from[n - 1 - i] }
+            }
+            outBuffer.frameLength = AVAudioFrameCount(n)
+            try output.write(from: outBuffer)
+            end = start
         }
     }
 }

@@ -99,6 +99,33 @@ struct WorshipDAWApp: App {
             }
             CommandMenu("Ítem") {
                 Button("Dividir en el cursor   (S)") { app.session?.splitAtPlayhead() }
+                Button("Dividir en la selección de tiempo") { app.session?.splitAtTimeSelection() }
+                    .disabled(app.session?.hasTimeSelection != true)
+                Divider()
+                // Sin atajo de menú: ⌘C/⌘X/⌘V los atiende el editor (así en los campos de texto siguen copiando texto).
+                Button("Copiar ítems   (⌘C)") { app.session?.copySelection() }
+                    .disabled(app.session?.selectedClipIDs.isEmpty != false)
+                Button("Cortar ítems   (⌘X)") { app.session?.cutSelection() }
+                    .disabled(app.session?.selectedClipIDs.isEmpty != false)
+                Button("Pegar en el cursor   (⌘V)") { app.session?.paste() }
+                    .disabled(app.session?.clipboard == nil)
+                Button("Seleccionar todos los ítems   (⌘A)") { app.session?.selectAllItems() }
+                Divider()
+                Button("Invertir (reversa)") {
+                    if let s = app.session { s.reverseClips(s.selectedClipIDs.filter { s.project.clipLocation($0) != nil }) }
+                }
+                .disabled(app.session?.selectedClipIDs.isEmpty != false)
+                Menu("Canales") {
+                    ForEach(ClipChannelMode.allCases, id: \.self) { mode in
+                        Button(mode.displayName) {
+                            if let s = app.session {
+                                s.setChannelMode(mode, for: s.selectedClipIDs.filter { s.project.clipLocation($0) != nil })
+                            }
+                        }
+                    }
+                }
+                .disabled(app.session?.selectedClipIDs.isEmpty != false)
+                Divider()
                 Button("Duplicar") { app.session?.duplicateSelection() }
                     .keyboardShortcut("d", modifiers: .command)
                 Button("Eliminar   (⌫)") { app.session?.deleteSelection() }

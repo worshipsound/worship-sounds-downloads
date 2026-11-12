@@ -33,14 +33,20 @@ Estado: ✅ hecho · 🟡 parcial · ⏳ pendiente
 | Tempo, compás y posición para los plugins (sincronía de grooves, arpegiadores, delays). | AU (host callbacks y bloques de AUv3) y VST3 (ProcessContext), desde el cursor. | ✅ |
 | FX en el master. | Plugins del master (mezcla → plugins → fader master → salida), con "+" en el canal Master. | ✅ |
 | Carpetas (folder tracks). | — | ⏳ |
-| Envolventes / automatización (volumen, paneo, parámetros de plugins). | — | ⏳ |
+| Envolvente de volumen. | Botón **A** en la cabecera: línea de volumen sobre la pista; clic agrega un punto, arrastrar lo mueve, ⌥ + clic o clic derecho lo borra. Se puede desactivar sin borrar. Suena en vivo y en la exportación; sigue los cambios de tempo. Se multiplica con el fader (el fader queda como ajuste general). | ✅ |
+| Envolventes de paneo y de parámetros de plugins; escribir automatización moviendo el fader. | — | ⏳ |
+| Arrastrar pistas para cambiar el orden. | Arrastrar la cabecera arriba o abajo; también "Subir / Bajar pista" con clic derecho. | ✅ |
 | ⌘T = insertar pista. | Igual. | ✅ |
 
 ### Ítems (clips) y edición
 | REAPER | Worship DAW | Estado |
 |---|---|---|
 | Mover ítems (también entre pistas), recortar bordes, snap a la grilla. | Igual. | ✅ |
-| S = dividir en el cursor (ítems seleccionados o todos los que cruza). | Igual. | ✅ |
+| Clic en un ítem lo selecciona y lleva el cursor ahí; Ctrl + clic suma a la selección. | Igual (⇧ o ⌘ + clic suma o quita). Arrastrar un ítem seleccionado mueve todos los seleccionados. | ✅ |
+| S = dividir en el cursor (ítems seleccionados o todos los que cruza), queda seleccionada la parte derecha. | Igual, también ítems MIDI (las notas que cruzan el corte se parten). "Dividir en la selección de tiempo" deja seleccionado el tramo del medio. | ✅ |
+| Ctrl+C / Ctrl+X / Ctrl+V: copiar, cortar y pegar ítems en el cursor de edición. | ⌘C / ⌘X / ⌘V (y ⌘A seleccionar todo): pega en la pista seleccionada, conservando la distancia entre ítems y pistas; el cursor pasa al final de lo pegado. | ✅ |
+| Propiedades del ítem: modo de canales (mono, solo izquierdo/derecho, invertir estéreo). | Clic derecho › Estéreo / mono: mono (L+R), solo izquierdo, solo derecho, invertir L/R y "mono → estéreo" (ensanchar). | ✅ |
+| Invertir ítems (reversa). | Clic derecho › Invertir; actúa sobre todos los seleccionados. Se procesa desde el archivo original (sin pérdida acumulada). | ✅ |
 | ⌘D duplicar, ⌫ eliminar, ⌘Z / ⇧⌘Z deshacer / rehacer. | Igual. | ✅ |
 | Fades y volumen por ítem con las esquinas y el borde superior. | — | ⏳ |
 | Tomas (takes) y comping. | Cada grabación crea un ítem nuevo. | 🟡 |
@@ -132,7 +138,7 @@ REAPER carga VST, VST3, AU y CLAP. Worship DAW carga **Audio Units** (el formato
 
 1. ~~Monitoreo de entrada con efectos y compensación de latencia al grabar.~~ ✅
 2. Fades, volumen por ítem y crossfades.
-3. Envolventes de automatización (volumen, paneo, parámetros de plugins), con escritura por MIDI.
+3. ~~Envolvente de volumen.~~ ✅ Falta: paneo, parámetros de plugins y escritura moviendo el fader o por MIDI.
 4. Carpetas, sends y buses (click y guía a salidas separadas para in-ears).
 5. Mackie Control / HUI para controladores con faders motorizados.
 6. ~~Pistas MIDI con instrumentos AU y piano roll.~~ ✅

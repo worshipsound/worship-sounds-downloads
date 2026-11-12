@@ -12,9 +12,13 @@ struct TrackHeaderView: View {
     let track: Track
     var compact = false
     var onShowInspector: () -> Void = {}
+    /// Alto de cada pista (para saber cuántos lugares se movió al arrastrar la cabecera).
+    var rowHeight: CGFloat = 76
 
     @State private var isRenaming = false
     @State private var renameText = ""
+    /// Arrastre vertical de la cabecera para cambiar el orden de las pistas.
+    @State private var reorderOffset: CGFloat = 0
 
     private var isSelected: Bool { session.selectedTrackID == track.id }
 
@@ -93,6 +97,19 @@ struct TrackHeaderView: View {
                     if !track.isInstrument && !track.isBus {
                         MonitorButton(session: session, track: track, size: 22)
                     }
+                    if !compact {
+                        // Automatización de volumen (como el botón de envolventes de REAPER).
+                        PillToggle(label: "A", isOn: track.volumeEnvelope.isVisible, tint: HW.gold, size: 22) {
+                            session.toggleEnvelopeVisible(track.id)
+                        }
+                        .overlay(alignment: .topTrailing) {
+                            if !track.volumeEnvelope.points.isEmpty && !track.volumeEnvelope.isVisible {
+                                Circle().fill(track.volumeEnvelope.isActive ? HW.gold : HW.dim).frame(width: 5, height: 5).offset(x: 1, y: -1)
+                            }
+                        }
+                        .help("Automatización de volumen: mostrar u ocultar la línea de volumen de la pista")
+                        .contextMenu { EnvelopeMenuItems(session: session, track: track) }
+                    }
                     if track.isArmed {
                         Text(track.isInstrument ? "MIDI" : track.input.shortName)
                             .font(.system(size: 9, weight: .bold, design: .rounded))
@@ -129,6 +146,24 @@ struct TrackHeaderView: View {
         .overlay(alignment: .top) { Rectangle().fill(Color.white.opacity(0.07)).frame(height: 1) }
         .overlay(alignment: .bottom) { Rectangle().fill(Color.black).frame(height: 1) }
         .contentShape(Rectangle())
+        .offset(y: reorderOffset)
+        .shadow(color: reorderOffset == 0 ? .clear : .black.opacity(0.6), radius: 10, y: 4)
+        .zIndex(reorderOffset == 0 ? 0 : 10)
+        .gesture(
+            // Arrastrar la cabecera hacia arriba o abajo cambia el orden de las pistas.
+            DragGesture(minimumDistance: 8)
+                .onChanged { g in
+                    if reorderOffset == 0 { session.selectedTrackID = track.id }
+                    let index = session.project.trackIndex(track.id) ?? 0
+                    let count = session.project.tracks.count
+                    reorderOffset = min(CGFloat(count - 1 - index) * rowHeight, max(-CGFloat(index) * rowHeight, g.translation.height))
+                }
+                .onEnded { _ in
+                    let steps = Int((reorderOffset / rowHeight).rounded())
+                    reorderOffset = 0
+                    session.moveTrack(track.id, by: steps)
+                }
+        )
         .onTapGesture(count: 2) {
             session.selectedTrackID = track.id
             onShowInspector()
@@ -167,7 +202,15 @@ struct TrackHeaderView: View {
                     ReceiveFromMenu(session: session, bus: track)
                 } label: { Label("Adherir pistas (recibe de)", systemImage: "arrow.triangle.merge") }
             }
+            Menu {
+                EnvelopeMenuItems(session: session, track: track)
+            } label: { Label("Automatización de volumen", systemImage: "point.topleft.down.to.point.bottomright.curvepath") }
             Button { onShowInspector() } label: { Label("Inspector", systemImage: "slider.horizontal.3") }
+            Divider()
+            Button { session.moveTrack(track.id, by: -1) } label: { Label("Subir pista", systemImage: "arrow.up") }
+                .disabled(session.project.tracks.first?.id == track.id)
+            Button { session.moveTrack(track.id, by: 1) } label: { Label("Bajar pista", systemImage: "arrow.down") }
+                .disabled(session.project.tracks.last?.id == track.id)
             Divider()
             Button(role: .destructive) { session.removeTrack(track.id) } label: {
                 Label("Eliminar pista", systemImage: "trash")
@@ -230,6 +273,10 @@ struct TrackLaneView: View, Equatable {
                              sampleRate: sampleRate, viewport: viewport)
                 }
             }
+            if track.volumeEnvelope.isVisible {
+                VolumeEnvelopeOverlay(session: session, track: track, trackHeight: trackHeight,
+                                      visibleStart: visibleStart, visibleEnd: visibleEnd)
+            }
         }
     }
 }
@@ -253,11 +300,17 @@ struct ClipView: View {
     @State private var trimEndDelta: Double = 0
     @State private var isDragging = false
 
-    private var isSelected: Bool { session.selectedClipID == clip.id }
+    private var isSelected: Bool { session.selectedClipIDs.contains(clip.id) }
     private var pps: Double { session.pixelsPerSecond }
     private var tint: Color { track.regionTint }
 
-    private var previewStart: Double { clip.start + trimStartDelta + moveDelta }
+    /// Corrimiento mientras se arrastra este clip o, si está seleccionado, otro de la selección.
+    private var effectiveMove: Double { isDragging ? moveDelta : (isSelected ? session.itemDrag?.dt ?? 0 : 0) }
+    private var effectiveLanes: Int {
+        guard !isDragging, isSelected, let drag = session.itemDrag else { return laneDelta }
+        return max(-trackIndex, min(session.project.tracks.count - 1 - trackIndex, drag.lanes))
+    }
+    private var previewStart: Double { clip.start + trimStartDelta + effectiveMove }
     private var previewDuration: Double { max(0.01, clip.duration - trimStartDelta + trimEndDelta) }
     private var previewOffset: Double { clip.offset + trimStartDelta }
 
@@ -294,7 +347,7 @@ struct ClipView: View {
                     .allowsHitTesting(false)
             }
 
-            ClipNameLabel(viewport: viewport, name: clip.name, clipX: clipX, clipWidth: width)
+            ClipNameLabel(viewport: viewport, name: clip.name + clip.processingBadge, clipX: clipX, clipWidth: width)
 
             RoundedRectangle(cornerRadius: 3, style: .continuous)
                 .strokeBorder(isSelected ? Color.white.opacity(0.9) : Color.black.opacity(0.7), lineWidth: isSelected ? 1.5 : 1)
@@ -305,25 +358,20 @@ struct ClipView: View {
         .overlay(alignment: .trailing) { if isSelected { trimHandle(leading: false) } }
         .shadow(color: isDragging ? .black.opacity(0.5) : .clear, radius: 8, y: 4)
         .contentShape(Rectangle())
-        .onTapGesture {
+        .onTapGesture(coordinateSpace: .local) { location in
             endTextEditing()
-            session.selectedClipID = clip.id
+            if selectionModifierHeld() {
+                session.toggleClipSelection(clip.id)
+            } else {
+                // Clic en el audio: lo selecciona y lleva el cursor ahí (como en REAPER); con S se corta en ese punto.
+                session.selectedClipID = clip.id
+                session.seek(to: session.snap(previewStart + Double(location.x) / pps))
+            }
             session.selectedTrackID = track.id
         }
         .gesture(canDirectDrag ? moveGesture : nil)
-        .contextMenu {
-            Button { session.selectedClipID = clip.id; session.splitAtPlayhead() } label: {
-                Label("Dividir en el cursor", systemImage: "scissors")
-            }
-            Button { session.selectedClipID = clip.id; session.duplicateSelection() } label: {
-                Label("Duplicar", systemImage: "plus.square.on.square")
-            }
-            Divider()
-            Button(role: .destructive) { session.selectedClipID = clip.id; session.deleteSelection() } label: {
-                Label("Eliminar", systemImage: "trash")
-            }
-        }
-        .offset(x: clipX, y: 4 + CGFloat(laneDelta) * trackHeight)
+        .contextMenu { ClipContextMenu(session: session, clip: clip) }
+        .offset(x: clipX, y: 4 + CGFloat(effectiveLanes) * trackHeight)
         .zIndex(isDragging ? 10 : 0)
     }
 
@@ -332,7 +380,8 @@ struct ClipView: View {
             .onChanged { g in
                 if !isDragging {
                     isDragging = true
-                    session.selectedClipID = clip.id
+                    // Arrastrar un ítem de la selección mueve todos los seleccionados.
+                    if !isSelected { session.selectedClipID = clip.id }
                     session.selectedTrackID = track.id
                 }
                 let raw = clip.start + Double(g.translation.width) / pps
@@ -340,15 +389,24 @@ struct ClipView: View {
                 let maxIndex = session.project.tracks.count - 1
                 let target = min(maxIndex, max(0, trackIndex + Int((g.translation.height / trackHeight).rounded())))
                 laneDelta = target - trackIndex
+                if session.selectedClipIDs.count > 1 {
+                    let drag = Session.ItemDrag(dt: moveDelta, lanes: laneDelta)
+                    if session.itemDrag != drag { session.itemDrag = drag }
+                }
             }
             .onEnded { _ in
-                let newStart = clip.start + moveDelta
                 let tracks = session.project.tracks
-                let targetIndex = trackIndex + laneDelta
-                let targetID = tracks.indices.contains(targetIndex) ? tracks[targetIndex].id : track.id
-                if abs(moveDelta) > 0.0001 || targetID != track.id {
-                    session.edit { $0.moveClip(clip.id, to: newStart, trackID: targetID) }
+                if session.selectedClipIDs.count > 1 {
+                    session.moveItems(session.selectedClipIDs, by: moveDelta, lanes: laneDelta)
+                } else {
+                    let newStart = clip.start + moveDelta
+                    let targetIndex = trackIndex + laneDelta
+                    let targetID = tracks.indices.contains(targetIndex) ? tracks[targetIndex].id : track.id
+                    if abs(moveDelta) > 0.0001 || targetID != track.id {
+                        session.edit { $0.moveClip(clip.id, to: newStart, trackID: targetID) }
+                    }
                 }
+                session.itemDrag = nil
                 moveDelta = 0
                 laneDelta = 0
                 isDragging = false
@@ -608,7 +666,7 @@ struct MIDIClipView: View {
     @State private var trimDelta: Double = 0
     @State private var trimStartDelta: Double = 0
 
-    private var isSelected: Bool { session.selectedClipID == clip.id }
+    private var isSelected: Bool { session.selectedClipIDs.contains(clip.id) }
     private var pps: Double { session.pixelsPerSecond }
 
     private var canDirectDrag: Bool {
@@ -617,6 +675,12 @@ struct MIDIClipView: View {
         #else
         isSelected
         #endif
+    }
+
+    private var effectiveMove: Double { isDragging ? moveDelta : (isSelected ? session.itemDrag?.dt ?? 0 : 0) }
+    private var effectiveLanes: Int {
+        guard !isDragging, isSelected, let drag = session.itemDrag else { return laneDelta }
+        return max(-trackIndex, min(session.project.tracks.count - 1 - trackIndex, drag.lanes))
     }
 
     /// Borde izquierdo: arrastrar para recortar o alargar el principio (las notas no se mueven en la canción).
@@ -719,9 +783,14 @@ struct MIDIClipView: View {
             // Doble clic: abrir en el editor MIDI (como en REAPER).
             session.openMIDIEditor(clip.id)
         }
-        .onTapGesture {
+        .onTapGesture(coordinateSpace: .local) { location in
             endTextEditing()
-            session.selectedClipID = clip.id
+            if selectionModifierHeld() {
+                session.toggleClipSelection(clip.id)
+            } else {
+                session.selectedClipID = clip.id
+                session.seek(to: session.snap(clip.start + Double(location.x) / pps))
+            }
             session.selectedTrackID = track.id
         }
         .gesture(canDirectDrag ? moveGesture : nil)
@@ -729,19 +798,17 @@ struct MIDIClipView: View {
             Button { session.openMIDIEditor(clip.id) } label: {
                 Label("Abrir en el editor MIDI", systemImage: "pianokeys")
             }
+            ItemEditMenuItems(session: session, itemID: clip.id)
             Button { session.exportMIDI(clipID: clip.id) } label: {
                 Label("Exportar MIDI…", systemImage: "square.and.arrow.up")
             }
             .disabled(clip.notes.isEmpty)
-            Button { session.selectedClipID = clip.id; session.duplicateSelection() } label: {
-                Label("Duplicar", systemImage: "plus.square.on.square")
-            }
             Divider()
-            Button(role: .destructive) { session.selectedClipID = clip.id; session.deleteSelection() } label: {
+            Button(role: .destructive) { session.ensureSelected(clip.id); session.deleteSelection() } label: {
                 Label("Eliminar", systemImage: "trash")
             }
         }
-        .offset(x: CGFloat((clip.start + moveDelta + trimStartDelta) * pps), y: 4 + CGFloat(laneDelta) * trackHeight)
+        .offset(x: CGFloat((clip.start + effectiveMove + trimStartDelta) * pps), y: 4 + CGFloat(effectiveLanes) * trackHeight)
         .zIndex(isDragging ? 10 : 0)
     }
 
@@ -750,22 +817,121 @@ struct MIDIClipView: View {
             .onChanged { g in
                 if !isDragging {
                     isDragging = true
-                    session.selectedClipID = clip.id
+                    if !isSelected { session.selectedClipID = clip.id }
                     session.selectedTrackID = track.id
                 }
                 moveDelta = session.snap(clip.start + Double(g.translation.width) / pps) - clip.start
                 let maxIndex = session.project.tracks.count - 1
                 laneDelta = min(maxIndex, max(0, trackIndex + Int((g.translation.height / trackHeight).rounded()))) - trackIndex
+                if session.selectedClipIDs.count > 1 {
+                    let drag = Session.ItemDrag(dt: moveDelta, lanes: laneDelta)
+                    if session.itemDrag != drag { session.itemDrag = drag }
+                }
             }
             .onEnded { _ in
-                let tracks = session.project.tracks
-                let target = trackIndex + laneDelta
-                let targetID = tracks.indices.contains(target) ? tracks[target].id : track.id
-                let newStart = clip.start + moveDelta
-                session.edit { $0.moveMIDIClip(clip.id, to: newStart, trackID: targetID) }
+                if session.selectedClipIDs.count > 1 {
+                    session.moveItems(session.selectedClipIDs, by: moveDelta, lanes: laneDelta)
+                } else {
+                    let tracks = session.project.tracks
+                    let target = trackIndex + laneDelta
+                    let targetID = tracks.indices.contains(target) ? tracks[target].id : track.id
+                    let newStart = clip.start + moveDelta
+                    session.edit { $0.moveMIDIClip(clip.id, to: newStart, trackID: targetID) }
+                }
+                session.itemDrag = nil
                 moveDelta = 0
                 laneDelta = 0
                 isDragging = false
             }
+    }
+}
+
+// MARK: - Menús de ítems (clic derecho)
+
+/// ¿Mayúsculas o ⌘ apretada? (suma o quita un ítem de la selección, como Ctrl + clic en REAPER).
+@MainActor
+func selectionModifierHeld() -> Bool {
+    #if os(macOS)
+    return !NSEvent.modifierFlags.intersection([.shift, .command]).isEmpty
+    #else
+    return false
+    #endif
+}
+
+/// Dividir, copiar, cortar, pegar y duplicar: comunes a ítems de audio y MIDI.
+struct ItemEditMenuItems: View {
+    let session: Session
+    let itemID: UUID
+
+    var body: some View {
+        Divider()
+        Button { session.ensureSelected(itemID); session.splitAtPlayhead() } label: {
+            Label("Dividir en el cursor   (S)", systemImage: "scissors")
+        }
+        if session.hasTimeSelection {
+            Button { session.ensureSelected(itemID); session.splitAtTimeSelection() } label: {
+                Label("Dividir en la selección de tiempo", systemImage: "scissors.badge.ellipsis")
+            }
+        }
+        Divider()
+        Button { session.ensureSelected(itemID); session.copySelection() } label: {
+            Label("Copiar   (⌘C)", systemImage: "doc.on.doc")
+        }
+        Button { session.ensureSelected(itemID); session.cutSelection() } label: {
+            Label("Cortar   (⌘X)", systemImage: "scissors")
+        }
+        Button { session.paste() } label: {
+            Label("Pegar en el cursor   (⌘V)", systemImage: "doc.on.clipboard")
+        }
+        .disabled(session.clipboard == nil)
+        Button { session.selectedClipID = itemID; session.duplicateSelection() } label: {
+            Label("Duplicar", systemImage: "plus.square.on.square")
+        }
+    }
+}
+
+/// Clic derecho en un clip de audio: editar, invertir y cambiar los canales (actúa sobre todos los seleccionados).
+struct ClipContextMenu: View {
+    let session: Session
+    let clip: Clip
+
+    var body: some View {
+        Button {
+            session.reverseClips(session.audioClipTargets(for: clip.id))
+        } label: {
+            Label(clip.isReversed ? "Quitar reversa (volver al derecho)" : "Invertir (reversa)",
+                  systemImage: "arrow.uturn.backward")
+        }
+        Menu {
+            ForEach(ClipChannelMode.allCases, id: \.self) { mode in
+                Button {
+                    session.setChannelMode(mode, for: session.audioClipTargets(for: clip.id))
+                } label: {
+                    if clip.channelMode == mode { Label(mode.displayName, systemImage: "checkmark") } else { Text(mode.displayName) }
+                }
+            }
+        } label: { Label("Estéreo / mono", systemImage: "speaker.wave.2") }
+        ItemEditMenuItems(session: session, itemID: clip.id)
+        Divider()
+        Button(role: .destructive) { session.ensureSelected(clip.id); session.deleteSelection() } label: {
+            Label("Eliminar", systemImage: "trash")
+        }
+    }
+}
+
+extension Clip {
+    /// Marca en el nombre del clip cuando suena procesado.
+    var processingBadge: String {
+        var parts: [String] = []
+        if isReversed { parts.append("reversa") }
+        switch channelMode {
+        case .normal: break
+        case .mono: parts.append("mono")
+        case .left: parts.append("solo izq.")
+        case .right: parts.append("solo der.")
+        case .swap: parts.append("L↔R")
+        case .wide: parts.append("estéreo ancho")
+        }
+        return parts.isEmpty ? "" : "  · " + parts.joined(separator: " · ")
     }
 }

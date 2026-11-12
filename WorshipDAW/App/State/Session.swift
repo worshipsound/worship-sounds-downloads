@@ -46,7 +46,21 @@ final class Session {
 
     // Selección y vista
     var selectedTrackID: UUID?
-    var selectedClipID: UUID?
+    /// Ítems seleccionados (audio y MIDI). Clic selecciona uno; Mayúsculas o ⌘ + clic suma o quita.
+    var selectedClipIDs: Set<UUID> = []
+    /// Último ítem seleccionado (el que usan el inspector y los menús de un solo ítem).
+    private var primaryClipID: UUID?
+    var selectedClipID: UUID? {
+        get { primaryClipID }
+        set {
+            primaryClipID = newValue
+            selectedClipIDs = newValue.map { [$0] } ?? []
+        }
+    }
+    /// Ítems copiados (⌘C) para pegar en el cursor (⌘V).
+    private(set) var clipboard: ItemClipboard?
+    /// Se está creando audio procesado (reversa, canales).
+    private(set) var isProcessingAudio = false
     var pixelsPerSecond: Double = 48
     var snapEnabled = true
     var followPlayhead = true
@@ -255,7 +269,7 @@ final class Session {
                     let peaksURL = peaksDir.appendingPathComponent(job.target + ".peaks")
                     do {
                         try await Task.detached(priority: .userInitiated) {
-                            try TempoStretcher.render(source: source, destination: destination, stretch: job.stretch)
+                            try ClipRenderer.render(source: source, destination: destination, job: job)
                             try? WaveformPeaks.compute(from: destination).write(to: peaksURL)
                         }.value
                     } catch {
@@ -836,25 +850,252 @@ final class Session {
 
     // MARK: - Clips
 
+    /// Selecciona o deselecciona un ítem sin perder los demás (Mayúsculas o ⌘ + clic, como Ctrl + clic en REAPER).
+    func toggleClipSelection(_ id: UUID) {
+        if selectedClipIDs.contains(id) {
+            selectedClipIDs.remove(id)
+            if primaryClipID == id { primaryClipID = selectedClipIDs.first }
+        } else {
+            selectedClipIDs.insert(id)
+            primaryClipID = id
+        }
+    }
+
+    /// Selecciona todos los ítems (⌘A).
+    func selectAllItems() {
+        selectedClipIDs = Set(project.tracks.flatMap { $0.clips.map(\.id) + $0.midiClips.map(\.id) })
+        primaryClipID = selectedClipIDs.first
+    }
+
+    private func itemRange(_ id: UUID, in p: Project) -> (start: TimeInterval, end: TimeInterval)? {
+        if let loc = p.clipLocation(id) {
+            let c = p.tracks[loc.track].clips[loc.clip]
+            return (c.start, c.end)
+        }
+        if let loc = p.midiClipLocation(id) {
+            let c = p.tracks[loc.track].midiClips[loc.clip]
+            return (c.start, c.end)
+        }
+        return nil
+    }
+
+    private func itemCrosses(_ id: UUID, _ time: TimeInterval, in p: Project) -> Bool {
+        guard let r = itemRange(id, in: p) else { return false }
+        return r.start < time - 0.001 && r.end > time + 0.001
+    }
+
+    /// Tecla S (como en REAPER): corta los ítems seleccionados en el cursor; si ninguno seleccionado pasa por el
+    /// cursor, corta todos los que pasan por ahí. Queda seleccionada la parte derecha, para seguir cortando.
     func splitAtPlayhead() {
+        let time = isPlaying ? playhead : editCursor
+        let selected = selectedClipIDs.filter { itemCrosses($0, time, in: project) }
+        var right: [UUID] = []
         edit { p in
-            if let id = selectedClipID, let loc = p.clipLocation(id),
-               p.tracks[loc.track].clips[loc.clip].start < playhead,
-               p.tracks[loc.track].clips[loc.clip].end > playhead {
-                p.splitClip(id, at: playhead)
-            } else {
-                p.splitAll(at: playhead)
+            if selected.isEmpty { p.splitAll(at: time) } else { right = p.splitItems(selected, at: time) }
+        }
+        if !right.isEmpty {
+            selectedClipIDs = Set(right)
+            primaryClipID = right.first
+        }
+    }
+
+    /// Corta en los bordes de la selección de tiempo y deja seleccionado el tramo del medio
+    /// (para invertirlo, pasarlo a mono, copiarlo…).
+    func splitAtTimeSelection() {
+        guard hasTimeSelection else { return }
+        let a = project.loop.start, b = project.loop.end
+        let candidates = selectedClipIDs.isEmpty
+            ? Set(project.tracks.flatMap { $0.clips.map(\.id) + $0.midiClips.map(\.id) })
+            : selectedClipIDs
+        var middle = Set<UUID>()
+        edit { p in
+            for id in candidates {
+                var piece = id
+                if itemCrosses(id, a, in: p), let r = p.splitItems([id], at: a).first { piece = r }
+                if itemCrosses(piece, b, in: p) { p.splitItems([piece], at: b) }
+                if let range = itemRange(piece, in: p), range.start >= a - 0.001, range.end <= b + 0.001 {
+                    middle.insert(piece)
+                }
+            }
+        }
+        selectedClipIDs = middle
+        primaryClipID = middle.first
+    }
+
+    func deleteSelection() {
+        let ids = selectedClipIDs
+        guard !ids.isEmpty else { return }
+        edit { p in
+            for id in ids {
+                if p.midiClipLocation(id) != nil { p.removeMIDIClip(id) } else { p.removeClip(id) }
+            }
+        }
+        selectedClipID = nil
+    }
+
+    // MARK: - Copiar, cortar y pegar (⌘C, ⌘X, ⌘V como en REAPER)
+
+    func copySelection() {
+        guard let copied = project.copyItems(selectedClipIDs) else { return }
+        clipboard = copied
+        statusMessage = copied.entries.count == 1 ? "Ítem copiado" : "\(copied.entries.count) ítems copiados"
+        clearStatusSoon()
+    }
+
+    func cutSelection() {
+        guard !selectedClipIDs.isEmpty else { return }
+        copySelection()
+        deleteSelection()
+    }
+
+    /// Pega en el cursor de edición, en la pista seleccionada; el cursor pasa al final de lo pegado.
+    func paste() {
+        guard let clipboard else { return }
+        let at = isPlaying ? playhead : editCursor
+        let target = selectedTrackID ?? project.tracks.first?.id
+        var ids: [UUID] = []
+        edit { ids = $0.paste(clipboard, at: at, trackID: target) }
+        selectedClipIDs = Set(ids)
+        primaryClipID = ids.first
+        if !isPlaying { seek(to: at + clipboard.length) }
+    }
+
+    /// Arrastre de varios ítems seleccionados a la vez: todos se dibujan corridos mientras dura.
+    var itemDrag: ItemDrag?
+
+    struct ItemDrag: Equatable {
+        var dt: TimeInterval
+        var lanes: Int
+    }
+
+    /// Mueve los ítems seleccionados juntos (tiempo y pistas), como en REAPER.
+    func moveItems(_ ids: Set<UUID>, by dt: TimeInterval, lanes: Int) {
+        guard dt != 0 || lanes != 0 else { return }
+        edit { p in
+            let last = p.tracks.count - 1
+            var moves: [(id: UUID, start: TimeInterval, track: UUID, midi: Bool)] = []
+            for (t, track) in p.tracks.enumerated() {
+                let target = p.tracks[max(0, min(last, t + lanes))].id
+                for c in track.clips where ids.contains(c.id) { moves.append((c.id, c.start + dt, target, false)) }
+                for c in track.midiClips where ids.contains(c.id) { moves.append((c.id, c.start + dt, target, true)) }
+            }
+            for m in moves {
+                if m.midi { p.moveMIDIClip(m.id, to: m.start, trackID: m.track) } else { p.moveClip(m.id, to: m.start, trackID: m.track) }
             }
         }
     }
 
-    func deleteSelection() {
-        if let id = selectedClipID {
-            edit { p in
-                if p.midiClipLocation(id) != nil { p.removeMIDIClip(id) } else { p.removeClip(id) }
+    /// Si el ítem no estaba seleccionado, queda seleccionado solo él (clic derecho, como en REAPER).
+    func ensureSelected(_ id: UUID) {
+        if !selectedClipIDs.contains(id) { selectedClipID = id }
+    }
+
+    // MARK: - Audio procesado: canales y reversa (clic derecho en un clip)
+
+    /// Clips de audio sobre los que actúa el menú: la selección, o el clip del clic si no estaba seleccionado.
+    func audioClipTargets(for clicked: UUID) -> Set<UUID> {
+        let ids = selectedClipIDs.contains(clicked) ? selectedClipIDs : [clicked]
+        return ids.filter { project.clipLocation($0) != nil }
+    }
+
+    /// Da vuelta los clips (el audio suena al revés), como "Invertir ítems" de REAPER.
+    func reverseClips(_ ids: Set<UUID>) {
+        processAudioClips(ids, working: "Invirtiendo el audio") { $0.toggleReverse() }
+    }
+
+    /// Mono, estéreo, solo un canal, intercambiar o ensanchar.
+    func setChannelMode(_ mode: ClipChannelMode, for ids: Set<UUID>) {
+        processAudioClips(ids, working: "Procesando los canales") { $0.channelMode = mode }
+    }
+
+    /// Aplica un cambio a los clips y crea antes su audio procesado (así nunca suena un tramo equivocado).
+    /// Siempre se procesa desde el archivo original, sin acumular pérdida de calidad.
+    private func processAudioClips(_ ids: Set<UUID>, working: String, _ change: @escaping (inout Clip) -> Void) {
+        guard !ids.isEmpty else { return }
+        let audioDir = ProjectStore.audioDirectory(of: url)
+        let peaksDir = ProjectStore.peaksDirectory(of: url)
+        var jobs: [String: AudioRenderJob] = [:]
+        for track in project.tracks {
+            for clip in track.clips where ids.contains(clip.id) {
+                var preview = clip
+                change(&preview)
+                let target = preview.requiredFileName
+                guard target != preview.originalFileName,
+                      !FileManager.default.fileExists(atPath: audioDir.appendingPathComponent(target).path) else { continue }
+                jobs[target] = AudioRenderJob(original: preview.originalFileName, stretch: preview.stretch,
+                                              channelMode: preview.channelMode, reversed: preview.isReversed, target: target)
             }
-            selectedClipID = nil
         }
+        let commit = { [weak self] in
+            guard let self else { return }
+            self.edit { p in
+                for t in p.tracks.indices {
+                    for c in p.tracks[t].clips.indices where ids.contains(p.tracks[t].clips[c].id) {
+                        var clip = p.tracks[t].clips[c]
+                        if clip.sourceFileName == nil { clip.sourceFileName = clip.fileName }
+                        change(&clip)
+                        let target = clip.requiredFileName
+                        if target == clip.originalFileName
+                            || FileManager.default.fileExists(atPath: audioDir.appendingPathComponent(target).path) {
+                            clip.fileName = target
+                        }
+                        p.tracks[t].clips[c] = clip
+                    }
+                }
+            }
+            // Lo que falte (por ejemplo, si cambió el tempo mientras tanto) se crea como al ajustar el tempo.
+            self.updateStretchedAudio()
+            if self.isPlaying && !self.isRecording { self.audio.play(project: self.project, from: self.playhead) }
+        }
+        guard !jobs.isEmpty else {
+            commit()
+            return
+        }
+        isProcessingAudio = true
+        statusMessage = "\(working)…"
+        Task { [weak self] in
+            var failed: String?
+            for job in jobs.values {
+                let source = audioDir.appendingPathComponent(job.original)
+                let destination = audioDir.appendingPathComponent(job.target)
+                let peaksURL = peaksDir.appendingPathComponent(job.target + ".peaks")
+                do {
+                    try await Task.detached(priority: .userInitiated) {
+                        try ClipRenderer.render(source: source, destination: destination, job: job)
+                        try? WaveformPeaks.compute(from: destination).write(to: peaksURL)
+                    }.value
+                } catch {
+                    failed = error.localizedDescription
+                }
+            }
+            guard let self else { return }
+            self.isProcessingAudio = false
+            self.statusMessage = nil
+            if let failed {
+                self.errorMessage = "No se pudo procesar el audio: \(failed)"
+            } else {
+                commit()
+            }
+        }
+    }
+
+    // MARK: - Orden de las pistas
+
+    /// Sube (−1) o baja (+1) una pista, o la mueve varios lugares (arrastrando su cabecera).
+    func moveTrack(_ id: UUID, by offset: Int) {
+        guard offset != 0 else { return }
+        edit { $0.moveTrack(id, by: offset) }
+    }
+
+    // MARK: - Automatización de volumen
+
+    func updateEnvelope(_ trackID: UUID, undoable: Bool = true, _ change: (inout VolumeEnvelope) -> Void) {
+        updateTrack(trackID, undoable: undoable) { change(&$0.volumeEnvelope) }
+    }
+
+    /// Muestra u oculta la línea de volumen sobre la pista (botón "A" de la cabecera).
+    func toggleEnvelopeVisible(_ trackID: UUID) {
+        updateEnvelope(trackID, undoable: false) { $0.isVisible.toggle() }
     }
 
     func duplicateSelection() {

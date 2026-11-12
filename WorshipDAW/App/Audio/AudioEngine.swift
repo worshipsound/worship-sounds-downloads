@@ -149,6 +149,8 @@ final class AudioEngine {
 
     // Monitoreo de entrada
     private let midiScheduler = MIDIPlaybackScheduler()
+    /// Automatización de volumen: mueve el fader de cada pista mientras suena.
+    private let automation = VolumeAutomationDriver()
     /// Pistas de instrumento que reciben lo que tocas en vivo.
     private var liveMIDITrackIDs: [UUID] = []
 
@@ -248,6 +250,7 @@ final class AudioEngine {
     }
 
     func shutdown() {
+        automation.stop()
         stop()
         LiveMIDIRouter.shared.setTargets([])
         engine.stop()
@@ -263,6 +266,7 @@ final class AudioEngine {
         let ids = Set(project.tracks.map(\.id))
 
         for (id, strip) in strips where !ids.contains(id) {
+            automation.set(id, lane: nil)
             strip.player.stop()
             strip.fader.removeTap(onBus: 0)
             for node in strip.allNodes {
@@ -338,6 +342,7 @@ final class AudioEngine {
         guard !isPlaying else { return }
         startPosition = position
         HostSync.shared.locate(position)
+        automation.apply(at: position)
         #if os(macOS)
         if let project = latestProject {
             WSVST3Host.setTransportTempo(project.bpm, numerator: Int32(project.beatsPerBar), denominator: 4,
@@ -499,7 +504,14 @@ final class AudioEngine {
     }
 
     private func apply(track: Track, audible: Bool, to strip: TrackStrip) {
-        strip.fader.outputVolume = audible ? Decibels.toLinear(track.volumeDB) : 0
+        let base = audible ? Decibels.toLinear(track.volumeDB) : 0
+        if track.volumeEnvelope.isAffectingSound {
+            automation.set(track.id, lane: .init(mixer: strip.fader, base: base, envelope: track.volumeEnvelope))
+            strip.fader.outputVolume = base * track.volumeEnvelope.gain(at: automationPosition)
+        } else {
+            automation.set(track.id, lane: nil)
+            strip.fader.outputVolume = base
+        }
         strip.fader.pan = Float(max(-1, min(1, track.pan)))
         strip.eq.bypass = !track.eq.isEnabled || track.eq.isFlat
         strip.eq.bands[0].gain = Float(track.eq.lowGain)
@@ -776,6 +788,11 @@ final class AudioEngine {
 
     // MARK: - Transporte
 
+    /// Posición para la automatización: la del bloque de audio en curso al sonar, el cursor detenido.
+    private var automationPosition: TimeInterval {
+        isPlaying ? HostSync.shared.position() : startPosition
+    }
+
     var currentPosition: TimeInterval {
         guard isPlaying,
               let nodeTime = clickPlayer.lastRenderTime,
@@ -801,6 +818,8 @@ final class AudioEngine {
         isPlaying = true
         updateHostSync(project)
         HostSync.shared.play(from: position, hostTime: startHost)
+        automation.apply(at: position)
+        automation.start()
         #if os(macOS)
         WSVST3Host.setTransportTempo(project.bpm, numerator: Int32(project.beatsPerBar), denominator: 4,
                                      playing: true, positionSeconds: max(0, position))
@@ -813,6 +832,7 @@ final class AudioEngine {
 
     func stop() {
         if isPlaying { startPosition = currentPosition }
+        automation.stop()
         midiScheduler.stop()
         stopPlayers()
         isPlaying = false
@@ -882,6 +902,7 @@ final class AudioEngine {
         guard !inputPrepared else { return }
         // Detener sin pasar por stop(): stop() revisa el monitoreo, que llama a esta función (bucle infinito).
         if isPlaying { startPosition = currentPosition }
+        automation.stop()
         midiScheduler.stop()
         stopPlayers()
         isPlaying = false
@@ -998,11 +1019,15 @@ final class AudioEngine {
         }
         let totalFrames = AVAudioFramePosition(length * format.sampleRate)
         var lastReport = 0.0
+        // Con automatización de volumen, bloques cortos (~10 ms) para que las subidas y bajadas sean suaves.
+        let blockFrames: AVAudioFramePosition = automation.isEmpty ? AVAudioFramePosition(buffer.frameCapacity) : 512
+        defer { automation.apply(at: startPosition) }
         while engine.manualRenderingSampleTime < totalFrames {
             let remaining = totalFrames - engine.manualRenderingSampleTime
-            let frames = AVAudioFrameCount(min(AVAudioFramePosition(buffer.frameCapacity), remaining))
+            let frames = AVAudioFrameCount(min(blockFrames, remaining))
             // Notas MIDI que caen en este bloque, con su desplazamiento en muestras.
             let blockStart = Double(engine.manualRenderingSampleTime) / format.sampleRate
+            automation.apply(at: blockStart)
             let blockEnd = blockStart + Double(frames) / format.sampleRate
             while midiIndex < midi.count, midi[midiIndex].time < blockEnd {
                 let e = midi[midiIndex]
@@ -1083,4 +1108,60 @@ extension MeterBank {
 /// Hora (host time) de la primera muestra grabada; la escribe el hilo de audio.
 final class CaptureClock: @unchecked Sendable {
     let firstHostTime = Atomic<UInt64>(0)
+}
+
+/// Automatización de volumen: unas 200 veces por segundo (fuera del hilo principal, para que no la frene la
+/// interfaz) pone en el fader de cada pista el volumen de su línea en la posición que está sonando.
+final class VolumeAutomationDriver: @unchecked Sendable {
+    struct Lane {
+        let mixer: AVAudioMixerNode
+        /// Volumen del fader (0 si la pista está muteada o no suena por un solo).
+        var base: Float
+        var envelope: VolumeEnvelope
+    }
+
+    private let lock = NSLock()
+    private var lanes: [UUID: Lane] = [:]
+    private var timer: DispatchSourceTimer?
+    private let queue = DispatchQueue(label: "worship.automation", qos: .userInteractive)
+
+    var isEmpty: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return lanes.isEmpty
+    }
+
+    func set(_ id: UUID, lane: Lane?) {
+        lock.lock()
+        lanes[id] = lane
+        lock.unlock()
+    }
+
+    func apply(at position: TimeInterval) {
+        lock.lock()
+        defer { lock.unlock() }
+        for lane in lanes.values {
+            let value = lane.base * lane.envelope.gain(at: position)
+            if abs(lane.mixer.outputVolume - value) > 1e-5 { lane.mixer.outputVolume = value }
+        }
+    }
+
+    func start() {
+        guard timer == nil else { return }
+        let timer = DispatchSource.makeTimerSource(flags: .strict, queue: queue)
+        timer.schedule(deadline: .now(), repeating: .milliseconds(5), leeway: .milliseconds(1))
+        timer.setEventHandler { [weak self] in
+            guard let self, !self.isEmpty else { return }
+            self.apply(at: HostSync.shared.position())
+        }
+        timer.resume()
+        self.timer = timer
+    }
+
+    func stop() {
+        timer?.cancel()
+        timer = nil
+    }
+
+    deinit { timer?.cancel() }
 }

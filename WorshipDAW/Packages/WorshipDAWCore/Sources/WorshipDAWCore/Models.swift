@@ -108,6 +108,45 @@ public struct PluginRef: Identifiable, Codable, Hashable, Sendable {
 
 // MARK: - Clips
 
+/// Cómo suenan los canales de un clip (clic derecho › Canales), como el modo de canales de los ítems de REAPER.
+public enum ClipChannelMode: String, Codable, CaseIterable, Sendable {
+    /// Tal como se grabó o importó.
+    case normal
+    /// Mono: mezcla de izquierdo y derecho, al centro.
+    case mono
+    /// Mono con solo el canal izquierdo (en los dos lados).
+    case left
+    /// Mono con solo el canal derecho (en los dos lados).
+    case right
+    /// Estéreo con los canales intercambiados.
+    case swap
+    /// De mono a estéreo: ensancha un audio mono (el derecho llega unos milisegundos después).
+    case wide
+
+    public var displayName: String {
+        switch self {
+        case .normal: "Original (sin cambios)"
+        case .mono: "Estéreo → mono (mezcla L+R)"
+        case .left: "Mono: solo canal izquierdo"
+        case .right: "Mono: solo canal derecho"
+        case .swap: "Invertir izquierda / derecha"
+        case .wide: "Mono → estéreo (ensanchar)"
+        }
+    }
+
+    /// Parte del nombre del archivo procesado.
+    var fileTag: String? {
+        switch self {
+        case .normal: nil
+        case .mono: "mono"
+        case .left: "left"
+        case .right: "right"
+        case .swap: "swap"
+        case .wide: "wide"
+        }
+    }
+}
+
 public struct Clip: Identifiable, Codable, Hashable, Sendable {
     public var id: UUID
     public var name: String
@@ -126,20 +165,41 @@ public struct Clip: Identifiable, Codable, Hashable, Sendable {
     public var sourceFileName: String? = nil
     /// Cuánto se estiró el audio original para seguir el tempo (duración en la canción ÷ duración original).
     public var stretch: Double = 1
+    /// Canales (mono, estéreo, solo izquierdo…).
+    public var channelMode: ClipChannelMode = .normal
+    /// Audio al revés.
+    public var isReversed: Bool = false
 
     public var end: TimeInterval { start + duration }
 
-    /// Archivo grabado o importado, sin estirar.
+    /// Archivo grabado o importado, sin estirar ni procesar.
     public var originalFileName: String { sourceFileName ?? fileName }
 
-    /// Archivo que debería sonar para el estiramiento actual (el original si no hay estiramiento).
+    /// Archivo que debería sonar: el original procesado (canales, reversa) y estirado al tempo; el original si no hay nada.
     public var requiredFileName: String {
-        abs(stretch - 1) < 1e-4 ? originalFileName : Clip.stretchedFileName(originalFileName, stretch: stretch)
+        Clip.processedFileName(originalFileName, stretch: stretch, channelMode: channelMode, reversed: isReversed)
     }
 
     public static func stretchedFileName(_ original: String, stretch: Double) -> String {
+        processedFileName(original, stretch: stretch, channelMode: .normal, reversed: false)
+    }
+
+    /// Nombre del archivo procesado: `voz@rev-mono-x1.25000.caf` (solo estirado: `voz@x1.25000.caf`).
+    public static func processedFileName(_ original: String, stretch: Double, channelMode: ClipChannelMode,
+                                         reversed: Bool) -> String {
+        var parts: [String] = []
+        if reversed { parts.append("rev") }
+        if let tag = channelMode.fileTag { parts.append(tag) }
+        if abs(stretch - 1) >= 1e-4 { parts.append("x\(String(format: "%.5f", stretch))") }
+        guard !parts.isEmpty else { return original }
         let base = (original as NSString).deletingPathExtension
-        return "\(base)@x\(String(format: "%.5f", stretch)).caf"
+        return "\(base)@\(parts.joined(separator: "-")).caf"
+    }
+
+    /// Da vuelta el clip: el mismo tramo del archivo, leído al revés.
+    public mutating func toggleReverse() {
+        isReversed.toggle()
+        offset = max(0, sourceDuration - offset - duration)
     }
 
     public init(id: UUID = UUID(), name: String, fileName: String, start: TimeInterval,
@@ -170,6 +230,8 @@ extension Clip {
         gainDB = try c.decodeIfPresent(Double.self, forKey: .gainDB) ?? 0
         sourceFileName = try c.decodeIfPresent(String.self, forKey: .sourceFileName)
         stretch = try c.decodeIfPresent(Double.self, forKey: .stretch) ?? 1
+        channelMode = try c.decodeIfPresent(ClipChannelMode.self, forKey: .channelMode) ?? .normal
+        isReversed = try c.decodeIfPresent(Bool.self, forKey: .isReversed) ?? false
     }
 }
 
@@ -303,6 +365,8 @@ public struct Track: Identifiable, Codable, Hashable, Sendable {
     public var clips: [Clip]
     /// Envíos a otras pistas (como los "sends" de REAPER).
     public var sends: [TrackSend] = []
+    /// Automatización de volumen (la envolvente de volumen de REAPER).
+    public var volumeEnvelope = VolumeEnvelope()
 
     public init(id: UUID = UUID(), name: String, color: TrackColor = .violet, role: TrackRole = .audio,
                 volumeDB: Double = 0, pan: Double = 0, isMuted: Bool = false, isSolo: Bool = false,
@@ -357,6 +421,7 @@ extension Track {
         instrument = try c.decodeIfPresent(PluginRef.self, forKey: .instrument)
         midiClips = try c.decodeIfPresent([MIDIClip].self, forKey: .midiClips) ?? []
         sends = try c.decodeIfPresent([TrackSend].self, forKey: .sends) ?? []
+        volumeEnvelope = try c.decodeIfPresent(VolumeEnvelope.self, forKey: .volumeEnvelope) ?? VolumeEnvelope()
     }
 }
 

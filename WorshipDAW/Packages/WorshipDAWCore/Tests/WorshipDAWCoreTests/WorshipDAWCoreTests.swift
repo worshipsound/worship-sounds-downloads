@@ -567,3 +567,129 @@ final class TempoTests: XCTestCase {
         XCTAssertNil(clip.sourceFileName)
     }
 }
+
+final class EditingLikeReaperTests: XCTestCase {
+    private func project() -> Project {
+        var p = Project(name: "Edición", bpm: 120)
+        let voz = p.addTrack(name: "Voz")
+        let keys = p.addTrack(name: "Piano", role: .instrument)
+        p.addTrack(name: "Guitarra")
+        p.addClip(Clip(name: "voz", fileName: "voz.caf", start: 2, offset: 1, duration: 8, sourceDuration: 20), toTrack: voz.id)
+        p.addMIDIClip(MIDIClip(name: "acordes", start: 0, duration: 4, notes: [
+            MIDINote(pitch: 60, velocity: 100, start: 0, duration: 1),
+            MIDINote(pitch: 64, velocity: 100, start: 1.5, duration: 1),   // cruza el corte en 2
+            MIDINote(pitch: 67, velocity: 100, start: 3, duration: 0.5),
+        ]), toTrack: keys.id)
+        return p
+    }
+
+    func testSplitMIDICutsNotesThatCross() throws {
+        var p = project()
+        let id = p.tracks[1].midiClips[0].id
+        let right = try XCTUnwrap(p.splitMIDIClip(id, at: 2))
+        let left = p.tracks[1].midiClips[0]
+        let r = try XCTUnwrap(p.tracks[1].midiClips.first { $0.id == right })
+        XCTAssertEqual(left.duration, 2, accuracy: 1e-9)
+        XCTAssertEqual(left.notes.map(\.pitch), [60, 64])
+        XCTAssertEqual(left.notes[1].duration, 0.5, accuracy: 1e-9)
+        XCTAssertEqual(r.start, 2, accuracy: 1e-9)
+        XCTAssertEqual(r.notes.map(\.pitch), [64, 67])
+        XCTAssertEqual(r.notes[0].start, 0, accuracy: 1e-9)
+        XCTAssertEqual(r.notes[0].duration, 0.5, accuracy: 1e-9)
+        XCTAssertEqual(r.notes[1].start, 1, accuracy: 1e-9)
+    }
+
+    func testSplitAllIncludesMIDI() {
+        var p = project()
+        p.splitAll(at: 3)
+        XCTAssertEqual(p.tracks[0].clips.count, 2)
+        XCTAssertEqual(p.tracks[1].midiClips.count, 2)
+    }
+
+    func testCopyPasteKeepsRelativePlaces() throws {
+        var p = project()
+        let audio = p.tracks[0].clips[0].id, midi = p.tracks[1].midiClips[0].id
+        let clipboard = try XCTUnwrap(p.copyItems([audio, midi]))
+        XCTAssertEqual(clipboard.length, 10, accuracy: 1e-9)      // de 0 (MIDI) a 10 (fin del audio)
+        // Pegar en la pista de la voz en 20 s: el audio va a la voz (2 s después), el MIDI vuelve al piano.
+        let ids = p.paste(clipboard, at: 20, trackID: p.tracks[0].id)
+        XCTAssertEqual(ids.count, 2)
+        XCTAssertEqual(p.tracks[0].clips.count, 2)
+        XCTAssertEqual(p.tracks[0].clips[1].start, 22, accuracy: 1e-9)
+        XCTAssertEqual(p.tracks[1].midiClips.count, 2)
+        XCTAssertEqual(p.tracks[1].midiClips[1].start, 20, accuracy: 1e-9)
+        XCTAssertFalse(Set(ids).contains(audio))
+    }
+
+    func testReverseFlipsTheSameStretchOfAudio() {
+        var clip = Clip(name: "v", fileName: "v.caf", start: 0, offset: 3, duration: 5, sourceDuration: 20)
+        clip.toggleReverse()
+        XCTAssertTrue(clip.isReversed)
+        XCTAssertEqual(clip.offset, 12, accuracy: 1e-9)           // 20 − 3 − 5
+        XCTAssertEqual(clip.requiredFileName, "v@rev.caf")
+        clip.channelMode = .mono
+        clip.stretch = 1.25
+        XCTAssertEqual(clip.requiredFileName, "v@rev-mono-x1.25000.caf")
+        clip.toggleReverse()
+        XCTAssertEqual(clip.offset, 3, accuracy: 1e-9)
+        XCTAssertEqual(clip.requiredFileName, "v@mono-x1.25000.caf")
+    }
+
+    func testPendingJobsCarryChannelsAndReverse() {
+        var p = project()
+        p.tracks[0].clips[0].channelMode = .left
+        p.tracks[0].clips[0].isReversed = true
+        let job = p.pendingStretches.first
+        XCTAssertEqual(job?.target, "voz@rev-left.caf")
+        XCTAssertEqual(job?.channelMode, .left)
+        XCTAssertEqual(job?.reversed, true)
+        XCTAssertEqual(job?.original, "voz.caf")
+    }
+
+    func testMoveTrackUpAndDown() {
+        var p = project()
+        let guitar = p.tracks[2].id
+        p.moveTrack(guitar, by: -2)
+        XCTAssertEqual(p.tracks.map(\.name), ["Guitarra", "Voz", "Piano"])
+        p.moveTrack(guitar, by: 1)
+        XCTAssertEqual(p.tracks.map(\.name), ["Voz", "Guitarra", "Piano"])
+        p.moveTrack(guitar, by: 10)
+        XCTAssertEqual(p.tracks.map(\.name), ["Voz", "Piano", "Guitarra"])
+    }
+
+    func testVolumeEnvelopeInterpolatesOnTheFaderScale() throws {
+        var env = VolumeEnvelope()
+        XCTAssertEqual(env.gain(at: 5), 1)
+        env.addPoint(time: 0, value: 0)
+        env.addPoint(time: 10, value: -60)
+        XCTAssertEqual(try XCTUnwrap(env.db(at: -1)), 0, accuracy: 1e-9)
+        XCTAssertEqual(try XCTUnwrap(env.db(at: 11)), -60, accuracy: 1e-9)
+        // A mitad de camino: la mitad del recorrido del fader (no la mitad de los dB).
+        let mid = try XCTUnwrap(env.db(at: 5))
+        XCTAssertEqual(VolumeScale.position(for: mid), VolumeScale.position(for: 0) / 2, accuracy: 1e-6)
+        XCTAssertEqual(env.gain(at: 10), 0)
+        env.isActive = false
+        XCTAssertEqual(env.gain(at: 10), 1)
+        // Un punto en el mismo lugar reemplaza al anterior.
+        env.addPoint(time: 10, value: -6)
+        XCTAssertEqual(env.points.count, 2)
+    }
+
+    func testTempoMovesAutomationPoints() {
+        var p = project()
+        p.tracks[0].volumeEnvelope.addPoint(time: 8, value: -6)
+        p.setTempo(60, adjustTracks: true)
+        XCTAssertEqual(p.tracks[0].volumeEnvelope.points[0].time, 16, accuracy: 1e-9)
+    }
+
+    func testOldTracksDecodeWithoutEnvelope() throws {
+        var p = project()
+        p.tracks[0].volumeEnvelope.addPoint(time: 1, value: -3)
+        let data = try JSONEncoder().encode(p)
+        let back = try JSONDecoder().decode(Project.self, from: data)
+        XCTAssertEqual(back.tracks[0].volumeEnvelope.points.count, 1)
+        let json = #"{"id":"6B1D3C47-6C3B-4E4E-9E0A-2F1C33B3A002","name":"t"}"#
+        let track = try JSONDecoder().decode(Track.self, from: Data(json.utf8))
+        XCTAssertTrue(track.volumeEnvelope.points.isEmpty)
+    }
+}

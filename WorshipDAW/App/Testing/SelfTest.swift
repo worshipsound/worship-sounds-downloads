@@ -177,6 +177,10 @@ enum SelfTest {
                 await testMonitoring(session)
                 return
             }
+            if UserDefaults.standard.string(forKey: "WorshipSelfTestOnly") == "editing" {
+                await testEditing(session)
+                return
+            }
             if UserDefaults.standard.string(forKey: "WorshipSelfTestOnly") == "showcase" {
                 await showcase(session)
                 return
@@ -412,6 +416,9 @@ enum SelfTest {
             // 8. VST3: instrumento y efecto reales, sonido, ventanas, estado y exportación.
             await testVST3(session)
 
+            // 8b. Edición como REAPER: S, copiar/pegar, reversa, mono, orden de pistas y automatización de volumen.
+            await testEditing(session)
+
             // 8. Mezclador con muchas pistas: el arreglo y la barra de transporte tienen que seguir a la vista.
             for _ in 0..<8 { session.addTrack() }
             NotificationCenter.default.post(name: .worshipToggleMixer, object: nil)
@@ -459,6 +466,218 @@ enum SelfTest {
             }
             try? FileManager.default.removeItem(at: url)
             return peak
+        }
+
+        /// Escribe un audio de prueba (estéreo) con `sample(canal, segundo)`.
+        func writeTestAudio(_ name: String, seconds: Double, rate: Double, _ sample: (Int, Double) -> Float) -> URL {
+            let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 2)!
+            let frames = AVAudioFrameCount(rate * seconds)
+            let url = out.appendingPathComponent(name)
+            if let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames) {
+                buffer.frameLength = frames
+                for c in 0..<2 {
+                    let d = buffer.floatChannelData![c]
+                    for i in 0..<Int(frames) { d[i] = sample(c, Double(i) / rate) }
+                }
+                try? FileManager.default.removeItem(at: url)
+                if let file = try? AVAudioFile(forWriting: url, settings: format.settings, commonFormat: .pcmFormatFloat32, interleaved: false) {
+                    try? file.write(from: buffer)
+                }
+            }
+            return url
+        }
+
+        /// Nivel (RMS) de cada canal de un tramo del archivo de un clip, en segundos del archivo.
+        func levels(_ session: Session, file: String, from: Double, to: Double) -> [Float] {
+            let url = ProjectStore.audioDirectory(of: session.url).appendingPathComponent(file)
+            guard let f = try? AVAudioFile(forReading: url) else { return [] }
+            let rate = f.processingFormat.sampleRate
+            let start = AVAudioFramePosition(max(0, from) * rate)
+            let count = AVAudioFrameCount(max(1, min(Double(f.length - start), (to - from) * rate)))
+            guard let buffer = AVAudioPCMBuffer(pcmFormat: f.processingFormat, frameCapacity: count) else { return [] }
+            f.framePosition = start
+            try? f.read(into: buffer, frameCount: count)
+            guard let data = buffer.floatChannelData else { return [] }
+            return (0..<Int(buffer.format.channelCount)).map { c in
+                var sum: Float = 0
+                for i in 0..<Int(buffer.frameLength) { sum += data[c][i] * data[c][i] }
+                return (sum / Float(max(1, buffer.frameLength))).squareRoot()
+            }
+        }
+
+        /// Pico de un tramo (segundos) de un archivo exportado.
+        func peak(of url: URL, from: Double, to: Double) -> Float {
+            guard let f = try? AVAudioFile(forReading: url) else { return -1 }
+            let rate = f.processingFormat.sampleRate
+            let start = AVAudioFramePosition(from * rate)
+            let count = AVAudioFrameCount((to - from) * rate)
+            guard let buffer = AVAudioPCMBuffer(pcmFormat: f.processingFormat, frameCapacity: count) else { return -1 }
+            f.framePosition = start
+            try? f.read(into: buffer, frameCount: count)
+            var peak: Float = 0
+            if let data = buffer.floatChannelData {
+                for c in 0..<Int(buffer.format.channelCount) {
+                    for i in 0..<Int(buffer.frameLength) { peak = max(peak, abs(data[c][i])) }
+                }
+            }
+            return peak
+        }
+
+        func testEditing(_ session: Session) async {
+            guard let w = mainWindow else {
+                check("Edición: ventana principal", false)
+                return
+            }
+            let rate = session.project.sampleRate
+            let snapBefore = session.snapEnabled
+            session.snapEnabled = false
+            defer { session.snapEnabled = snapBefore }
+            if session.isPlaying { session.stop() }
+
+            // Audio de prueba: crece de 0 a 0,8 en 4 s, solo en el canal izquierdo (el derecho en silencio).
+            let rampURL = writeTestAudio("rampa.caf", seconds: 4, rate: rate) { c, t in
+                c == 0 ? Float(t / 4) * 0.8 * sin(Float(t * 2 * .pi * 330)) : 0
+            }
+            session.addTrack()
+            guard let trackID = session.selectedTrackID else { return }
+            session.importAudio(urls: [rampURL], to: trackID, at: 0)
+            guard await waitUntil(15, { session.project.tracks.first { $0.id == trackID }?.clips.isEmpty == false }),
+                  let original = session.project.tracks.first(where: { $0.id == trackID })?.clips.first else {
+                check("Edición: importar audio", false)
+                return
+            }
+            func clips() -> [Clip] { session.project.tracks.first { $0.id == trackID }?.clips ?? [] }
+            check("El audio importado conserva su largo completo", abs(original.duration - 4) < 0.002,
+                  String(format: "%.4f s (el archivo dura 4 s)", original.duration))
+
+            // S corta el audio seleccionado donde está el cursor (clic en el audio = cursor ahí).
+            session.selectedClipID = original.id
+            session.seek(to: 1)
+            await key(w, code: 1, "s")
+            let afterFirst = clips()
+            session.seek(to: 3)
+            await key(w, code: 1, "s")
+            let pieces = clips()
+            check("S corta el audio en el cursor (dos cortes = tres partes)",
+                  afterFirst.count == 2 && pieces.count == 3 && abs(pieces[1].start - 1) < 1e-6 && abs(pieces[2].start - 3) < 1e-6
+                      && session.selectedClipIDs == [pieces[2].id],
+                  pieces.map { String(format: "%.2f–%.2f", $0.start, $0.end) }.joined(separator: ", "))
+            guard pieces.count == 3 else { return }
+            let middle = pieces[1]
+
+            // Reversa del tramo del medio: el audio que crecía ahora decrece.
+            let before = levels(session, file: middle.fileName, from: middle.offset, to: middle.offset + 0.3)[0]
+            session.reverseClips([middle.id])
+            _ = await waitUntil(20) { !session.isProcessingAudio && clips().first { $0.id == middle.id }?.isReversed == true }
+            let reversed = clips().first { $0.id == middle.id }
+            let head = reversed.map { levels(session, file: $0.fileName, from: $0.offset, to: $0.offset + 0.3) }?.first ?? 0
+            let tail = reversed.map { levels(session, file: $0.fileName, from: $0.offset + $0.duration - 0.3, to: $0.offset + $0.duration) }?.first ?? 0
+            check("Invertir el tramo cortado: suena al revés", reversed?.fileName.contains("@rev") == true && head > tail * 1.5
+                      && abs((reversed?.duration ?? 0) - middle.duration) < 1e-6 && abs(head - 0.8 * 0.707 * 3 / 4) < 0.08,
+                  String(format: "inicio %.3f, final %.3f (antes del corte: %.3f al inicio)", head, tail, before))
+            session.undo()
+            check("Deshacer quita la reversa", clips().first { $0.id == middle.id }?.fileName == original.fileName)
+
+            // Estéreo → mono: el canal derecho (vacío) pasa a tener la mezcla.
+            let last = pieces[2]
+            session.setChannelMode(.mono, for: [last.id])
+            _ = await waitUntil(20) { !session.isProcessingAudio && clips().first { $0.id == last.id }?.channelMode == .mono }
+            let mono = clips().first { $0.id == last.id }
+            let lr = mono.map { levels(session, file: $0.fileName, from: $0.offset, to: $0.offset + 0.5) } ?? []
+            check("Pasar a mono: los dos canales iguales", mono?.fileName.contains("@mono") == true && lr.count == 2
+                      && lr[1] > 0.05 && abs(lr[0] - lr[1]) < 0.001,
+                  lr.map { String(format: "%.3f", $0) }.joined(separator: " / "))
+            session.setChannelMode(.wide, for: [last.id])
+            _ = await waitUntil(20) { !session.isProcessingAudio && clips().first { $0.id == last.id }?.channelMode == .wide }
+            let wide = clips().first { $0.id == last.id }
+            let wlr = wide.map { levels(session, file: $0.fileName, from: $0.offset + 0.1, to: $0.offset + 0.5) } ?? []
+            check("Mono → estéreo (ensanchar)", wide?.fileName.contains("@wide") == true && wlr.count == 2 && wlr[0] > 0.05 && wlr[1] > 0.05,
+                  wlr.map { String(format: "%.3f", $0) }.joined(separator: " / "))
+
+            // ⌘C / ⌘V: copia el primer tramo y lo pega en el cursor.
+            session.selectedClipID = pieces[0].id
+            session.selectedTrackID = trackID
+            await key(w, code: 8, "c", flags: .command)
+            session.seek(to: 6)
+            await key(w, code: 9, "v", flags: .command)
+            let pasted = clips().filter { abs($0.start - 6) < 1e-6 }
+            check("⌘C y ⌘V pegan el ítem en el cursor", session.clipboard != nil && pasted.count == 1
+                      && abs(session.editCursor - (6 + pieces[0].duration)) < 1e-6 && session.selectedClipIDs == Set(pasted.map(\.id)),
+                  "\(clips().count) clips; cursor \(String(format: "%.2f", session.editCursor))")
+            await key(w, code: 7, "x", flags: .command)
+            check("⌘X corta el ítem", clips().allSatisfy { abs($0.start - 6) > 1e-6 } && session.clipboard != nil)
+
+            // Varios seleccionados se mueven juntos.
+            let ids = Set(clips().prefix(2).map(\.id))
+            session.selectedClipIDs = ids
+            let starts = clips().prefix(2).map(\.start)
+            session.moveItems(ids, by: 0.5, lanes: 0)
+            check("Mover varios ítems seleccionados juntos", zip(clips().prefix(2).map(\.start), starts).allSatisfy { abs($0 - $1 - 0.5) < 1e-6 })
+            session.undo()
+
+            // Orden de las pistas: subir y bajar.
+            let index = session.project.trackIndex(trackID) ?? 0
+            session.moveTrack(trackID, by: -1)
+            let up = session.project.trackIndex(trackID)
+            session.moveTrack(trackID, by: 1)
+            check("Subir y bajar la pista", up == index - 1 && session.project.trackIndex(trackID) == index, "\(index) → \(up ?? -1) → \(session.project.trackIndex(trackID) ?? -1)")
+
+            // Automatización de volumen: tono parejo; la línea baja de 0 dB (1 s) a silencio (1,5 s).
+            let toneURL = writeTestAudio("tono.caf", seconds: 4, rate: rate) { _, t in 0.5 * sin(Float(t * 2 * .pi * 440)) }
+            session.addTrack()
+            guard let autoID = session.selectedTrackID else { return }
+            session.importAudio(urls: [toneURL], to: autoID, at: 0)
+            _ = await waitUntil(15) { session.project.tracks.first { $0.id == autoID }?.clips.isEmpty == false }
+            session.toggleEnvelopeVisible(autoID)
+            session.updateEnvelope(autoID) { env in
+                env.addPoint(time: 1, value: 0)
+                env.addPoint(time: 1.5, value: Decibels.silence)
+            }
+            await wait(0.5)
+            await snapshot("automatizacion-volumen")
+            let masterBefore = session.project.masterVolumeDB
+            session.edit(undoable: false) { p in
+                p.masterVolumeDB = 0
+                for i in p.tracks.indices where p.tracks[i].id != autoID { p.tracks[i].isMuted = true }
+            }
+            session.lastExportURL = nil
+            session.exportMix()
+            var loud: Float = -1, quiet: Float = -1
+            if await waitUntil(120, { session.exportProgress == nil && session.lastExportURL != nil }), let url = session.lastExportURL {
+                loud = peak(of: url, from: 0.2, to: 0.9)
+                quiet = peak(of: url, from: 1.6, to: 3.5)
+                try? FileManager.default.removeItem(at: url)
+            }
+            check("La exportación sigue la automatización de volumen", loud > 0.4 && quiet < 0.001,
+                  String(format: "antes del punto %.3f; después %.4f", loud, quiet))
+
+            // En vivo: el medidor de la pista baja cuando la línea baja.
+            session.edit(undoable: false) { $0.masterVolumeDB = Decibels.silence }
+            session.seek(to: 0)
+            session.play()
+            await wait(0.6)
+            let liveLoud = session.audio.meters.read(autoID)
+            await wait(1.6)
+            var liveQuiet: Float = 0
+            for _ in 0..<5 {
+                await wait(0.1)
+                liveQuiet = max(liveQuiet, session.audio.meters.read(autoID))
+            }
+            session.stop()
+            check("Al sonar, el volumen sigue la línea", liveLoud > 0.15 && liveQuiet < 0.01,
+                  String(format: "a 0,6 s %.3f; a 2,2 s %.4f", liveLoud, liveQuiet))
+
+            session.updateEnvelope(autoID, undoable: false) { $0.isActive = false }
+            check("Desactivar la automatización (sin borrar los puntos)",
+                  session.project.tracks.first { $0.id == autoID }?.volumeEnvelope.points.count == 2)
+
+            // Limpiar: volver a como estaba.
+            session.edit(undoable: false) { p in
+                p.masterVolumeDB = masterBefore
+                for i in p.tracks.indices { p.tracks[i].isMuted = false }
+            }
+            session.removeTrack(autoID)
+            session.removeTrack(trackID)
         }
 
         func testRouting(_ session: Session) async {

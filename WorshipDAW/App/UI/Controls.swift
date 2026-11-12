@@ -72,18 +72,10 @@ struct Fader: View {
     static let maxDB = 6.0
     static let capHeight: CGFloat = 30
 
-    static func position(for db: Double) -> Double {
-        if db <= Decibels.silence { return 0 }
-        // Curva: 0 dB ≈ 0.78 del recorrido.
-        let x = (db - Decibels.silence) / (maxDB - Decibels.silence)
-        return pow(x, 2.2)
-    }
+    /// Curva: 0 dB ≈ 0.78 del recorrido (la misma que usa la automatización de volumen).
+    static func position(for db: Double) -> Double { VolumeScale.position(for: db) }
 
-    static func db(for position: Double) -> Double {
-        let p = min(1, max(0, position))
-        if p <= 0.0005 { return Decibels.silence }
-        return Decibels.silence + pow(p, 1 / 2.2) * (maxDB - Decibels.silence)
-    }
+    static func db(for position: Double) -> Double { VolumeScale.db(for: position) }
 
     var body: some View {
         GeometryReader { geo in

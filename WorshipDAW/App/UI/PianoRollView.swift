@@ -66,6 +66,8 @@ struct PianoRollView: View {
     @State private var viewportSize: CGSize = .zero
     @State private var didScrollToNotes = false
     @State private var action: DragAction?
+    /// Nota que se arrastra: suena en cada tono nuevo al moverla arriba o abajo (como en REAPER).
+    @State private var draggedNote: (pitch: Int, velocity: Int)?
     @State private var lastTap: (id: UUID, time: Date)?
     /// Último clic en un espacio vacío (para reconocer el doble clic que crea una nota).
     @State private var lastEmptyTap: (point: CGPoint, time: Date)?
@@ -581,7 +583,10 @@ struct PianoRollView: View {
                     selection = shiftHeld ? selection.union([h.note.id]) : [h.note.id]
                 }
                 action = h.edge ? .resize(ids: selection, dt: 0) : .move(ids: selection, dt: 0, semitones: 0)
-                if !h.edge { session.audio.previewNote(trackID: trackID, pitch: h.note.pitch, velocity: h.note.velocity) }
+                if !h.edge {
+                    draggedNote = (h.note.pitch, h.note.velocity)
+                    session.audio.previewNote(trackID: trackID, pitch: h.note.pitch, velocity: h.note.velocity)
+                }
             } else if tool == .draw {
                 let start = snapped(time(at: g.startLocation.x), clip: clip, mode: { $0.rounded(.down) })
                 action = .draw(pitch: row(at: g.startLocation.y), start: start, end: start + gridSeconds)
@@ -591,12 +596,16 @@ struct PianoRollView: View {
             }
         }
         switch action {
-        case .move(let ids, _, _):
+        case .move(let ids, _, let previousSemis):
             guard let anchor = clip.notes.first(where: { ids.contains($0.id) }) else { return }
             let raw = anchor.start + Double(g.translation.width) / pps
             let dt = snapped(raw, clip: clip) - anchor.start
             let semis = -Int((g.translation.height / Self.rowH).rounded())
             action = .move(ids: ids, dt: dt, semitones: semis)
+            // Al pasar a otro tono, se escucha la nota en su tono nuevo.
+            if semis != previousSemis, let note = draggedNote {
+                session.audio.previewNote(trackID: trackID, pitch: note.pitch + semis, velocity: note.velocity, length: 0.3)
+            }
         case .resize(let ids, _):
             guard let anchor = clip.notes.first(where: { ids.contains($0.id) }) else { return }
             let newEnd = max(anchor.start + minimumLength, snapped(anchor.end + Double(g.translation.width) / pps, clip: clip))
@@ -613,6 +622,7 @@ struct PianoRollView: View {
     }
 
     private func dragEnded(_ g: DragGesture.Value, clip: MIDIClip, trackID: UUID) {
+        draggedNote = nil
         let moved = abs(g.translation.width) > 3 || abs(g.translation.height) > 3
         let current = action
         action = nil

@@ -30,7 +30,10 @@ y **una sola base de código para Mac y iPhone/iPad** (SwiftUI + AVAudioEngine).
 | Espacio | Reproducir / detener (vuelve al cursor de edición) |
 | ⌘R | Grabar |
 | R | Repetir (loop) |
-| S | Dividir en el cursor |
+| Clic en un ítem | Seleccionarlo y llevar el cursor ahí (⇧ o ⌘ + clic suma a la selección) |
+| S | Dividir en el cursor (los ítems seleccionados, o todos los que cruza) |
+| ⌘C / ⌘X / ⌘V | Copiar / cortar / pegar ítems en el cursor |
+| ⌘A | Seleccionar todos los ítems |
 | ⌘D / ⌫ | Duplicar / eliminar ítem |
 | ⌘T | Insertar pista |
 | M / 1–9 | Insertar marcador / ir al marcador |
@@ -114,7 +117,7 @@ En Mac vive en `~/Documents/Worship DAW/`; en iPhone en *Archivos › En mi iPho
 - Ruteo de click y guía a salidas separadas (in‑ears) con interfaces multicanal.
 - Compensación de latencia de grabación y count‑in.
 - Fades y ganancia por clip; crossfades automáticos.
-- Automatización de volumen/paneo.
+- Automatización de paneo y de parámetros de plugins (la de volumen ya está: botón **A** en la cabecera).
 - Mapa de tempo y cambios de compás.
 - Transposición / time‑stretch de stems (AVAudioUnitTimePitch).
 - Sincronización de proyectos entre Mac y iPhone (iCloud Drive).

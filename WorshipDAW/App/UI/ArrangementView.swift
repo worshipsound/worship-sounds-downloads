@@ -21,8 +21,10 @@ struct ArrangementView: View {
     private var pps: Double { session.pixelsPerSecond }
     /// Nunca más angosto que la vista (con poco zoom el contenido se centraría y se correría de la regla).
     private var contentWidth: CGFloat { max(CGFloat(session.timelineLength * pps), visibleRect.width) }
+    /// Tampoco más bajo que la vista: con pocas pistas el contenido se centraba en vertical y los clips quedaban
+    /// corridos hacia abajo respecto de sus cabeceras.
     private var contentHeight: CGFloat {
-        CGFloat(session.project.tracks.count) * trackHeight + 140
+        max(CGFloat(session.project.tracks.count) * trackHeight + 140, visibleRect.height)
     }
 
     /// Rango visible en segundos, redondeado a bloques de 512 px: al desplazar, los clips y sus formas
@@ -115,7 +117,7 @@ struct ArrangementView: View {
         VStack(spacing: 0) {
             ForEach(session.project.tracks) { track in
                 TrackHeaderView(session: session, track: track, compact: compact,
-                                onShowInspector: { onShowTrackInspector(track.id) })
+                                onShowInspector: { onShowTrackInspector(track.id) }, rowHeight: trackHeight)
                     .frame(height: trackHeight)
             }
             Spacer(minLength: 0)

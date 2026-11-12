@@ -96,10 +96,125 @@ public extension Project {
         return right.id
     }
 
-    /// Divide todos los clips que cruzan `time` (como la tecla S de REAPER sin selección).
+    /// Divide todos los ítems (audio y MIDI) que cruzan `time` (como la tecla S de REAPER sin selección).
     mutating func splitAll(at time: TimeInterval) {
         let ids = tracks.flatMap { $0.clips }.filter { $0.start < time && $0.end > time }.map(\.id)
-        for id in ids { splitClip(id, at: time) }
+            + tracks.flatMap { $0.midiClips }.filter { $0.start < time && $0.end > time }.map(\.id)
+        _ = splitItems(Set(ids), at: time)
+    }
+
+    /// Divide los ítems indicados (audio o MIDI) que cruzan `time`. Devuelve los ids de las mitades derechas.
+    @discardableResult
+    mutating func splitItems(_ ids: Set<UUID>, at time: TimeInterval) -> [UUID] {
+        var right: [UUID] = []
+        for id in ids {
+            if clipLocation(id) != nil {
+                if let r = splitClip(id, at: time) { right.append(r) }
+            } else if let r = splitMIDIClip(id, at: time) {
+                right.append(r)
+            }
+        }
+        return right
+    }
+
+    /// Divide un ítem MIDI en `time`; las notas que cruzan el corte quedan partidas en dos (como en REAPER).
+    @discardableResult
+    mutating func splitMIDIClip(_ id: UUID, at time: TimeInterval) -> UUID? {
+        guard let loc = midiClipLocation(id) else { return nil }
+        let clip = tracks[loc.track].midiClips[loc.clip]
+        guard time > clip.start + 0.001, time < clip.end - 0.001 else { return nil }
+        let cut = time - clip.start
+        var left = clip
+        left.duration = cut
+        left.notes = clip.notes.compactMap { n in
+            guard n.start < cut else { return nil }
+            var note = n
+            note.duration = min(n.duration, cut - n.start)
+            return note
+        }
+        var right = clip
+        right.id = UUID()
+        right.start = time
+        right.duration = clip.duration - cut
+        right.notes = clip.notes.compactMap { n in
+            guard n.end > cut + 1e-6 else { return nil }
+            var note = n
+            if n.start < cut { note.id = UUID() }
+            note.start = max(0, n.start - cut)
+            note.duration = n.end - max(n.start, cut)
+            return note
+        }
+        tracks[loc.track].midiClips[loc.clip] = left
+        tracks[loc.track].midiClips.insert(right, at: loc.clip + 1)
+        return right.id
+    }
+
+    // MARK: Copiar y pegar (como Ctrl+C / Ctrl+V en REAPER)
+
+    /// Copia ítems: guarda sus posiciones relativas (tiempo y pista) para pegarlos en el cursor.
+    func copyItems(_ ids: Set<UUID>) -> ItemClipboard? {
+        var entries: [ItemClipboard.Entry] = []
+        for (t, track) in tracks.enumerated() {
+            for clip in track.clips where ids.contains(clip.id) { entries.append(.init(trackIndex: t, item: .audio(clip))) }
+            for clip in track.midiClips where ids.contains(clip.id) { entries.append(.init(trackIndex: t, item: .midi(clip))) }
+        }
+        guard let firstTrack = entries.map(\.trackIndex).min(),
+              let firstTime = entries.map(\.item.start).min() else { return nil }
+        for i in entries.indices {
+            entries[i].trackIndex -= firstTrack
+            entries[i].item.shift(by: -firstTime)
+        }
+        let origins = Dictionary(uniqueKeysWithValues: entries.map { e in (e.item.id, tracks[e.trackIndex + firstTrack].id) })
+        return ItemClipboard(entries: entries, originTrackIDs: origins)
+    }
+
+    /// Pega en `time`, empezando por la pista `trackID` (las demás pistas copiadas van debajo, en orden).
+    /// Devuelve los ids de los ítems nuevos.
+    @discardableResult
+    mutating func paste(_ clipboard: ItemClipboard, at time: TimeInterval, trackID: UUID?) -> [UUID] {
+        guard !tracks.isEmpty else { return [] }
+        let base = trackID.flatMap { trackIndex($0) } ?? 0
+        var newIDs: [UUID] = []
+        for entry in clipboard.entries {
+            let target = min(tracks.count - 1, base + entry.trackIndex)
+            switch entry.item {
+            case .audio(var clip):
+                clip.id = UUID()
+                clip.start = max(0, time + clip.start)
+                tracks[target].clips.append(clip)
+                tracks[target].clips.sort { $0.start < $1.start }
+                newIDs.append(clip.id)
+            case .midi(var clip):
+                let originalID = clip.id
+                clip.id = UUID()
+                clip.start = max(0, time + clip.start)
+                for n in clip.notes.indices { clip.notes[n].id = UUID() }
+                // El MIDI solo suena en pistas de instrumento: si la pista destino no lo es, vuelve a la suya.
+                var destination = target
+                if !tracks[target].isInstrument {
+                    if let origin = clipboard.originTrackIDs[originalID], let i = trackIndex(origin), tracks[i].isInstrument {
+                        destination = i
+                    } else if let i = tracks.firstIndex(where: \.isInstrument) {
+                        destination = i
+                    } else {
+                        continue
+                    }
+                }
+                tracks[destination].midiClips.append(clip)
+                tracks[destination].midiClips.sort { $0.start < $1.start }
+                newIDs.append(clip.id)
+            }
+        }
+        return newIDs
+    }
+
+    /// Mueve una pista arriba (−1) o abajo (+1), o varios lugares.
+    mutating func moveTrack(_ id: UUID, by offset: Int) {
+        guard let from = trackIndex(id) else { return }
+        let to = max(0, min(tracks.count - 1, from + offset))
+        guard to != from else { return }
+        let track = tracks.remove(at: from)
+        tracks.insert(track, at: to)
     }
 
     @discardableResult
@@ -186,4 +301,56 @@ public extension Project {
         let reference = section(at: time)?.start ?? time
         return sections.last { $0.start < reference - 0.05 }
     }
+}
+
+/// Ítems copiados (audio y MIDI) con su lugar relativo: el primero empieza en 0 y en la pista 0.
+public struct ItemClipboard: Sendable {
+    public enum Item: Sendable {
+        case audio(Clip)
+        case midi(MIDIClip)
+
+        public var id: UUID {
+            switch self {
+            case .audio(let c): c.id
+            case .midi(let c): c.id
+            }
+        }
+
+        public var start: TimeInterval {
+            switch self {
+            case .audio(let c): c.start
+            case .midi(let c): c.start
+            }
+        }
+
+        public var end: TimeInterval {
+            switch self {
+            case .audio(let c): c.end
+            case .midi(let c): c.end
+            }
+        }
+
+        mutating func shift(by dt: TimeInterval) {
+            switch self {
+            case .audio(var c):
+                c.start += dt
+                self = .audio(c)
+            case .midi(var c):
+                c.start += dt
+                self = .midi(c)
+            }
+        }
+    }
+
+    public struct Entry: Sendable {
+        public var trackIndex: Int
+        public var item: Item
+    }
+
+    public var entries: [Entry]
+    /// Pista de donde salió cada ítem (para devolver el MIDI a una pista de instrumento).
+    var originTrackIDs: [UUID: UUID]
+
+    /// Largo de lo copiado (el cursor avanza esto al pegar, como en REAPER).
+    public var length: TimeInterval { entries.map(\.item.end).max() ?? 0 }
 }
