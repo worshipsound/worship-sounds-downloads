@@ -315,7 +315,7 @@ enum WorshipKeysLibrary {
         let fm = FileManager.default
         let music = fm.urls(for: .musicDirectory, in: .userDomainMask).first?
             .appendingPathComponent("Worship Sounds/WorshipKeys Library").path
-        return [music, "/Volumes/EAGET/PLUGINS WORSHIP/WORSHIPKEYS LIBRARY"].compactMap { $0 }.contains {
+        return [music, "/Volumes/EAGET/WORSHIP SOUNDS - LIBRERIAS/WorshipKeys/Libre - se puede compartir"].compactMap { $0 }.contains {
             var dir: ObjCBool = false
             return fm.fileExists(atPath: $0, isDirectory: &dir) && dir.boolValue
         }
