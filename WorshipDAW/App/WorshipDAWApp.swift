@@ -29,12 +29,18 @@ struct WorshipDAWApp: App {
                 }
                 .keyboardShortcut("i", modifiers: .command)
                 .disabled(app.session == nil)
-                Button("Renderizar mezcla (WAV)…") { app.session?.exportMix() }
-                    .keyboardShortcut("r", modifiers: [.command, .option])
-                    .disabled(app.session == nil)
-                Button("Exportar MIDI…") { app.session?.exportSelectedMIDI() }
-                    .keyboardShortcut("e", modifiers: [.command, .option])
-                    .disabled(app.session == nil)
+                Menu("Exportar") {
+                    Button("Mezcla WAV") { app.session?.export(.wav) }
+                        .keyboardShortcut("r", modifiers: [.command, .option])
+                    Button("Mezcla MP3") { app.session?.export(.mp3) }
+                    Button("MIDI por separado (cada pista)") { app.session?.export(.midi) }
+                    Button("Multipistas (cada pista en WAV)") { app.session?.export(.stems) }
+                    Divider()
+                    Button("MIDI del ítem o pista seleccionada…") { app.session?.exportSelectedMIDI() }
+                        .keyboardShortcut("e", modifiers: [.command, .option])
+                    Button("Abrir la carpeta de exportaciones") { app.session?.showExportsFolder() }
+                }
+                .disabled(app.session == nil || app.session?.exportProgress != nil)
                 Button("Guardar proyecto") { app.session?.saveNow() }
                     .keyboardShortcut("s", modifiers: .command)
                     .disabled(app.session == nil)

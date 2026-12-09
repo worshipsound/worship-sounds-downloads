@@ -79,6 +79,17 @@ targets:
           - "README-WorshipDAW.md"
           - "pluginterfaces/LICENSE.txt"
           - "pluginterfaces/README.md"
+      # LAME (LGPL) para exportar MP3: bibliotecas aparte en Frameworks, firmadas al copiar. Ver ThirdParty/lame.
+      - path: ThirdParty/lame/libmp3lame.0.dylib
+        buildPhase:
+          copyFiles:
+            destination: frameworks
+        attributes: [CodeSignOnCopy]
+      - path: ThirdParty/lame/libmpg123.0.dylib
+        buildPhase:
+          copyFiles:
+            destination: frameworks
+        attributes: [CodeSignOnCopy]
     dependencies:
       - package: WorshipDAWCore
     info:

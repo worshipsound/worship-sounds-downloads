@@ -1002,7 +1002,9 @@ final class AudioEngine {
 
     // MARK: - Exportar mezcla (render offline)
 
-    func exportMix(project: Project, to url: URL, tail: TimeInterval = 2,
+    /// `onlyTrack`: graba solo esa pista (multipistas), sin los plugins del master y con el master a 0 dB. Para una
+    /// pista de envío aísla su salida acá; para una pista normal, `project` ya trae las otras muteadas (ver Session).
+    func exportMix(project: Project, to url: URL, tail: TimeInterval = 2, onlyTrack: UUID? = nil,
                    progress: @escaping (Double) -> Void) async throws {
         let length = project.contentEnd + tail
         guard length > tail else { throw EngineError.exportFailed("el proyecto está vacío") }
@@ -1031,6 +1033,8 @@ final class AudioEngine {
         } catch {
             throw EngineError.exportFailed(error.localizedDescription)
         }
+        let undoIsolation = onlyTrack.map(isolateForStem)
+        defer { undoIsolation?() }
         schedule(project: project, from: 0, includeClick: false)
         for strip in strips.values { strip.player.play() }
         let midi = midiEvents(project: project, from: 0).sorted { $0.time < $1.time }
@@ -1090,6 +1094,33 @@ final class AudioEngine {
         for strip in strips.values { strip.player.stop() }
         engine.stop()
         progress(1)
+    }
+
+    /// Multipistas: master sin plugins y a 0 dB. Si la pista es de envío, al master llega solo su salida (las demás
+    /// siguen mandándole su señal). Una pista normal se aísla antes, en el proyecto (ver `Session.exportStems`).
+    /// Devuelve cómo deshacerlo.
+    private func isolateForStem(_ trackID: UUID) -> () -> Void {
+        let main = engine.mainMixerNode
+        var touched: [AVAudioMixingDestination] = []
+        if latestProject?.tracks.first(where: { $0.id == trackID })?.isBus == true {
+            for (id, strip) in strips {
+                for point in engine.outputConnectionPoints(for: strip.fader, outputBus: 0) where point.node === main {
+                    if let destination = strip.fader.destination(forMixer: main, bus: point.bus) {
+                        destination.volume = id == trackID ? 1 : 0
+                        touched.append(destination)
+                    }
+                }
+            }
+        }
+        let masterVolume = masterBus.outputVolume
+        let bypassed = masterInserts.map { $0.unit.auAudioUnit.shouldBypassEffect }
+        masterBus.outputVolume = 1
+        for insert in masterInserts { insert.unit.auAudioUnit.shouldBypassEffect = true }
+        return { [self] in
+            for destination in touched { destination.volume = 1 }
+            masterBus.outputVolume = masterVolume
+            for (insert, wasBypassed) in zip(masterInserts, bypassed) { insert.unit.auAudioUnit.shouldBypassEffect = wasBypassed }
+        }
     }
 
     // MARK: - Bloques de tap (no aislados al MainActor: corren en hilos de audio)

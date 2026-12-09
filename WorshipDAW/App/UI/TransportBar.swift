@@ -372,22 +372,36 @@ struct TransportBar: View {
                 .progressViewStyle(.circular)
                 .controlSize(.small)
                 .frame(width: 30, height: 30)
-        } else if let url = session.lastExportURL {
+        } else {
             Menu {
-                ShareLink(item: url) { Label("Compartir mezcla", systemImage: "square.and.arrow.up") }
-                Button("Exportar de nuevo") { session.exportMix() }
+                exportMenuItems
+                if let url = session.lastExportURL {
+                    Divider()
+                    ShareLink(item: url) { Label("Compartir lo último exportado", systemImage: "paperplane") }
+                }
+                #if os(macOS)
+                Button { session.showExportsFolder() } label: { Label("Abrir la carpeta de exportaciones", systemImage: "folder") }
+                #endif
             } label: {
-                Image(systemName: "checkmark.circle.fill")
-                    .foregroundStyle(Theme.accent2)
-                    .frame(width: 30, height: 30)
+                Image(systemName: session.lastExportURL == nil ? "square.and.arrow.up" : "checkmark.circle.fill")
+                    .font(.system(size: 28 * 0.4, weight: .semibold))
+                    .foregroundStyle(session.lastExportURL == nil ? HW.text.opacity(0.88) : Theme.accent2)
+                    .frame(width: 28, height: 28 * 0.82)
+                    .background(MetalKeyFace(isOn: false, tint: HW.gold))
             }
             .menuStyle(.button)
+            .menuIndicator(.hidden)
             .buttonStyle(.plain)
             .fixedSize()
-        } else {
-            TransportButton(systemName: "square.and.arrow.up", size: 28) { session.exportMix() }
-                .help("Renderizar mezcla WAV (⌥⌘R)")
+            .help("Exportar: mezcla WAV o MP3, MIDI por separado o multipistas. Todo va a la carpeta del proyecto.")
         }
+    }
+
+    @ViewBuilder private var exportMenuItems: some View {
+        Button { session.export(.wav) } label: { Label("Mezcla WAV", systemImage: "waveform") }
+        Button { session.export(.mp3) } label: { Label("Mezcla MP3", systemImage: "music.note") }
+        Button { session.export(.midi) } label: { Label("MIDI por separado (cada pista)", systemImage: "pianokeys") }
+        Button { session.export(.stems) } label: { Label("Multipistas (cada pista en WAV)", systemImage: "square.stack.3d.up") }
     }
 }
 
@@ -418,9 +432,14 @@ struct CompactTransportBar: View {
                 Spacer()
                 Menu {
                     Button { onImport() } label: { Label("Importar audio o MIDI", systemImage: "square.and.arrow.down") }
-                    Button { session.exportMix() } label: { Label("Exportar mezcla", systemImage: "square.and.arrow.up") }
+                    Menu {
+                        Button { session.export(.wav) } label: { Label("Mezcla WAV", systemImage: "waveform") }
+                        Button { session.export(.mp3) } label: { Label("Mezcla MP3", systemImage: "music.note") }
+                        Button { session.export(.midi) } label: { Label("MIDI por separado", systemImage: "pianokeys") }
+                        Button { session.export(.stems) } label: { Label("Multipistas", systemImage: "square.stack.3d.up") }
+                    } label: { Label("Exportar", systemImage: "square.and.arrow.up") }
                     if let url = session.lastExportURL {
-                        ShareLink(item: url) { Label("Compartir última mezcla", systemImage: "paperplane") }
+                        ShareLink(item: url) { Label("Compartir lo último exportado", systemImage: "paperplane") }
                     }
                     Button {
                         NotificationCenter.default.post(name: .worshipShowPreferences, object: nil)

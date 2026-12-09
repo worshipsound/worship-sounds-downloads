@@ -639,30 +639,150 @@ final class Session {
 
     // MARK: - Exportar
 
-    func exportMix() {
+    enum ExportKind { case wav, mp3, midi, stems }
+
+    /// Carpeta de exportaciones de este proyecto: Exportaciones › <proyecto>, junto a los proyectos
+    /// (en Mac: Documentos › Worship DAW › Exportaciones). Una por proyecto; se crea si no existe.
+    var exportsFolder: URL {
+        let folder = url.deletingLastPathComponent()
+            .appendingPathComponent("Exportaciones", isDirectory: true)
+            .appendingPathComponent(url.deletingPathExtension().lastPathComponent, isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder
+    }
+
+    private static func exportStamp() -> String {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd HHmm"
+        return formatter.string(from: Date())
+    }
+
+    /// Mezcla en WAV (24 bits), como siempre.
+    func exportMix() { export(.wav) }
+
+    /// Mezcla WAV o MP3, MIDI de cada pista por separado, o multipistas (cada pista en su WAV).
+    /// Todo va a la carpeta de exportaciones del proyecto.
+    func export(_ kind: ExportKind) {
         guard exportProgress == nil else { return }
+        if kind == .midi {
+            exportAllMIDI()
+            return
+        }
         guard tempoAdjustProgress == nil else {
             errorMessage = tr("Espera a que termine de ajustarse el audio al tempo nuevo para exportar.")
             return
         }
+        if kind == .mp3, !MP3Encoder.isAvailable {
+            errorMessage = MP3Encoder.Failure.unavailable.localizedDescription
+            return
+        }
         stop()
-        let exportsDir = url.appendingPathComponent("Exports", isDirectory: true)
-        try? FileManager.default.createDirectory(at: exportsDir, withIntermediateDirectories: true)
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy-MM-dd HHmm"
-        let dest = exportsDir.appendingPathComponent("\(project.name) – Mezcla \(formatter.string(from: Date())).wav")
+        let folder = exportsFolder
+        let base = "\(ProjectStore.safeFileName(project.name)) – Mezcla \(Self.exportStamp())"
         exportProgress = 0
         Task {
             do {
-                try await audio.exportMix(project: project, to: dest) { [weak self] p in
-                    self?.exportProgress = p
+                let result: URL
+                switch kind {
+                case .wav:
+                    result = folder.appendingPathComponent(base + ".wav")
+                    try await audio.exportMix(project: project, to: result) { [weak self] p in self?.exportProgress = p }
+                case .mp3:
+                    let temp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".wav")
+                    defer { try? FileManager.default.removeItem(at: temp) }
+                    try await audio.exportMix(project: project, to: temp) { [weak self] p in self?.exportProgress = p * 0.9 }
+                    result = folder.appendingPathComponent(base + ".mp3")
+                    try await MP3Encoder.encode(temp, to: result, title: project.name)
+                case .stems:
+                    result = try await exportStems(into: folder.appendingPathComponent("Multipistas \(Self.exportStamp())", isDirectory: true))
+                case .midi:
+                    return
                 }
-                lastExportURL = dest
+                lastExportURL = result
+                statusMessage = String(format: tr("Exportado en la carpeta del proyecto: %@"), result.lastPathComponent)
+                clearStatusSoon()
             } catch {
                 errorMessage = error.localizedDescription
             }
             exportProgress = nil
         }
+    }
+
+    /// Pistas que van en las multipistas: las que tienen audio o MIDI y las de envío que reciben algo (sin las muteadas).
+    var stemTracks: [Track] {
+        project.tracks.filter { t in
+            guard !t.isMuted else { return false }
+            return t.isBus ? !project.sources(of: t.id).isEmpty : (!t.clips.isEmpty || !t.midiClips.isEmpty)
+        }
+    }
+
+    /// Cada pista en su WAV, todas del mismo largo y desde el compás 1 (se alinean al importarlas en otro programa).
+    /// Cada una con sus efectos, volumen, panorama y automatización, sin los plugins del master; los solos no cuentan.
+    /// Una pista de envío lleva la reverb (o el efecto) de todas las que le mandan.
+    private func exportStems(into folder: URL) async throws -> URL {
+        let tracks = stemTracks
+        guard !tracks.isEmpty else { throw EngineError.exportFailed("no hay pistas con sonido para exportar") }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        var base = project
+        for i in base.tracks.indices { base.tracks[i].isSolo = false }
+        defer { audio.sync(project: project, projectURL: url) }
+        for (n, track) in tracks.enumerated() {
+            // Una pista normal: las demás muteadas y los envíos apagados. Una de envío: todo como está (el motor
+            // deja pasar al master solo su salida).
+            var stem = base
+            if !track.isBus {
+                for i in stem.tracks.indices {
+                    for j in stem.tracks[i].sends.indices { stem.tracks[i].sends[j].isMuted = true }
+                    // Las pistas de envío quedan prendidas (no reciben nada: suenan en silencio). Muteadas,
+                    // AVAudioEngine dejaba vacío el último bloque de una pista que les manda (el final del clip
+                    // salía cortado hasta 85 ms); medido con la prueba "exports".
+                    if stem.tracks[i].id != track.id, !stem.tracks[i].isBus { stem.tracks[i].isMuted = true }
+                }
+            }
+            audio.sync(project: stem, projectURL: url)
+            let name = String(format: "%02d %@.wav", n + 1, ProjectStore.safeFileName(track.name))
+            try await audio.exportMix(project: stem, to: folder.appendingPathComponent(name), onlyTrack: track.id) { [weak self] p in
+                self?.exportProgress = (Double(n) + p) / Double(tracks.count)
+            }
+        }
+        return folder
+    }
+
+    /// El MIDI de cada pista de instrumento en su propio .mid, en una carpeta nueva.
+    func exportAllMIDI() {
+        let tracks = project.tracks.compactMap { t -> (name: String, notes: [MIDINote])? in
+            guard let notes = project.midiExportNotes(trackID: t.id), !notes.isEmpty else { return nil }
+            return (t.name, notes)
+        }
+        guard !tracks.isEmpty else {
+            errorMessage = tr("No hay pistas con MIDI para exportar.")
+            return
+        }
+        let folder = exportsFolder.appendingPathComponent("MIDI \(Self.exportStamp())", isDirectory: true)
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            for (n, track) in tracks.enumerated() {
+                let file = String(format: "%02d %@.mid", n + 1, ProjectStore.safeFileName(track.name))
+                try midiFileData(notes: track.notes, name: track.name).write(to: folder.appendingPathComponent(file), options: .atomic)
+            }
+            lastExportURL = folder
+            statusMessage = String(format: tr("MIDI exportado por separado: %d archivos"), tracks.count)
+            clearStatusSoon()
+        } catch {
+            errorMessage = String(format: tr("No se pudo exportar el MIDI: %@"), "\(error.localizedDescription)")
+        }
+    }
+
+    /// Abre la carpeta de exportaciones del proyecto en el Finder (con lo último exportado seleccionado).
+    func showExportsFolder() {
+        #if os(macOS)
+        if let last = lastExportURL, FileManager.default.fileExists(atPath: last.path),
+           last.path.hasPrefix(exportsFolder.path) {
+            NSWorkspace.shared.activateFileViewerSelecting([last])
+        } else {
+            NSWorkspace.shared.open(exportsFolder)
+        }
+        #endif
     }
 
     // MARK: - Pistas
@@ -1627,8 +1747,7 @@ final class Session {
         }
         let data = midiFileData(notes: notes, name: name)
         let fileName = ProjectStore.safeFileName(name) + ".mid"
-        let exportsDir = url.appendingPathComponent("Exports", isDirectory: true)
-        try? FileManager.default.createDirectory(at: exportsDir, withIntermediateDirectories: true)
+        let exportsDir = exportsFolder
         #if os(macOS)
         let panel = NSSavePanel()
         panel.title = "Exportar MIDI"
@@ -1650,7 +1769,7 @@ final class Session {
         do {
             try data.write(to: dest, options: .atomic)
             lastExportURL = dest
-            statusMessage = String(format: tr("MIDI exportado en Exports: %@"), "\(dest.lastPathComponent)")
+            statusMessage = String(format: tr("MIDI exportado: %@"), "\(dest.lastPathComponent)")
             clearStatusSoon()
         } catch {
             errorMessage = String(format: tr("No se pudo exportar el MIDI: %@"), "\(error.localizedDescription)")

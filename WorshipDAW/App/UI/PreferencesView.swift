@@ -329,7 +329,7 @@ struct ShortcutsReference: View {
         ("⌘M", "Mezclador"),
         ("⌘I", "Importar audio o MIDI (.mid)"),
         ("⌥⌘E", "Exportar MIDI (ítem o pista seleccionada)"),
-        ("⌥⌘R", "Renderizar (exportar mezcla)"),
+        ("⌥⌘R", "Exportar mezcla WAV (Archivo › Exportar tiene MP3, MIDI y multipistas)"),
         ("⌘,", "Preferencias"),
         ("Arrastrar en la regla", "Selección de tiempo (el loop la sigue)"),
         ("Clic derecho en R", "Elegir la entrada de grabación de la pista"),

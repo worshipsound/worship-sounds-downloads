@@ -284,21 +284,36 @@ enum PluginCatalog {
     /// Devuelve cuántos parámetros cambió.
     @MainActor @discardableResult
     static func makeFullyWet(_ unit: AVAudioUnit) -> Int {
-        let mixNames: Set<String> = ["mix", "wetdry", "drywet", "drywetmix", "wetdrymix", "fxmix", "effectmix", "blend"]
-        let dryNames: Set<String> = ["dry", "drylevel", "drygain", "drymix", "dryout"]
-        func key(_ s: String) -> String { s.lowercased().filter { $0.isLetter } }
         var changed = 0
         for p in unit.auAudioUnit.parameterTree?.allParameters ?? [] where p.flags.contains(.flag_IsWritable) {
-            let names = [key(p.displayName), key(p.identifier)]
-            if names.contains(where: mixNames.contains) {
+            switch wetDryRole(of: p) {
+            case .mix?:
                 p.value = p.maxValue
                 changed += 1
-            } else if names.contains(where: dryNames.contains) {
+            case .dry?:
                 p.value = p.minValue
                 changed += 1
+            case nil:
+                break
             }
         }
         return changed
+    }
+
+    enum WetDryRole { case mix, dry }
+
+    /// ¿Es la perilla de mezcla (seco/efecto) o un nivel "seco" aparte? Los nombres pueden venir traducidos
+    /// (los plugins de Apple, en una Mac en español: "Mezcla seco/mojado").
+    static func wetDryRole(of p: AUParameter) -> WetDryRole? {
+        let mixNames: Set<String> = ["mix", "wetdry", "drywet", "drywetmix", "wetdrymix", "fxmix", "effectmix", "blend",
+                                     "mezcla", "secomojado", "mojadoseco", "mezclasecomojado", "mezclamojadoseco",
+                                     "mezclasecoefecto", "secoefecto", "mezcladeefecto", "mezclaefecto"]
+        let dryNames: Set<String> = ["dry", "drylevel", "drygain", "drymix", "dryout", "seco", "nivelseco", "señalseca"]
+        func key(_ s: String) -> String { s.lowercased().filter { $0.isLetter } }
+        let names = [key(p.displayName), key(p.identifier)]
+        if names.contains(where: mixNames.contains) { return .mix }
+        if names.contains(where: dryNames.contains) { return .dry }
+        return nil
     }
 
     static func serializedState(of unit: AVAudioUnit) -> Data? {

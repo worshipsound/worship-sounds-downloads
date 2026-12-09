@@ -195,6 +195,10 @@ enum SelfTest {
                 await testEditing(session)
                 return
             }
+            if UserDefaults.standard.string(forKey: "WorshipSelfTestOnly") == "exports" {
+                await testExports(session)
+                return
+            }
             if UserDefaults.standard.string(forKey: "WorshipSelfTestOnly") == "showcase" {
                 await showcase(session)
                 return
@@ -564,6 +568,154 @@ enum SelfTest {
                 }
             }
             return peak
+        }
+
+        /// Todo el audio de un archivo: [canal][muestra].
+        func samples(_ url: URL) -> [[Float]] {
+            guard let f = try? AVAudioFile(forReading: url),
+                  let b = AVAudioPCMBuffer(pcmFormat: f.processingFormat, frameCapacity: AVAudioFrameCount(f.length)),
+                  (try? f.read(into: b)) != nil, let d = b.floatChannelData else { return [] }
+            return (0..<Int(b.format.channelCount)).map { Array(UnsafeBufferPointer(start: d[$0], count: Int(b.frameLength))) }
+        }
+
+        func exportAndWait(_ session: Session, _ kind: Session.ExportKind) async -> URL? {
+            session.lastExportURL = nil
+            session.export(kind)
+            guard await waitUntil(180, { session.exportProgress == nil && session.lastExportURL != nil }) else { return nil }
+            return session.lastExportURL
+        }
+
+        /// Exportar: mezcla WAV y MP3, MIDI de cada pista por separado y multipistas, en la carpeta del proyecto.
+        func testExports(_ session: Session) async {
+            if session.isPlaying { session.stop() }
+            let rate = session.audio.format.sampleRate
+            session.edit(undoable: false) { p in
+                p.masterVolumeDB = 0
+                p.tracks.removeAll()   // sin las pistas de la plantilla: canción corta, solo lo de la prueba
+            }
+            // Dos tonos (A 220 Hz, B 330 Hz), 3 s; A envía a una pista de envío con la reverb de Apple.
+            var ids: [UUID] = []
+            for (name, freq) in [("tono-a.caf", 220.0), ("tono-b.caf", 330.0)] {
+                let file = writeTestAudio(name, seconds: 3, rate: rate) { _, t in 0.25 * sin(Float(t * 2 * .pi * freq)) }
+                session.addTrack()
+                guard let id = session.selectedTrackID else { return }
+                session.importAudio(urls: [file], to: id, at: 0)
+                _ = await waitUntil(15) { session.project.tracks.first { $0.id == id }?.clips.isEmpty == false }
+                ids.append(id)
+            }
+            guard ids.count == 2, let busID = session.createSendTrack(from: ids[0]) else {
+                check("Exportar: preparar pistas", false)
+                return
+            }
+            session.pluginPicker = nil
+            check("Envío nuevo nace a −12 dB", abs((session.project.send(from: ids[0], to: busID)?.volumeDB ?? 0) - TrackSend.defaultVolumeDB) < 0.01)
+            let effects = await PluginCatalog.load(instruments: false).filter { $0.manufacturerName == "Apple" }
+            if let reverb = effects.first(where: { $0.name.localizedCaseInsensitiveContains("Reverb") }) {
+                session.pick(reverb, for: PluginPickerRequest(trackID: busID, kind: .effects))
+                if let ref = session.project.tracks.first(where: { $0.id == busID })?.inserts.last {
+                    let loaded = await waitUntil(10) { session.audio.pluginUnit(trackID: busID, pluginID: ref.id) != nil }
+                    PluginWindowManager.shared.controller(for: ref.id)?.close()
+                    let all = session.audio.pluginUnit(trackID: busID, pluginID: ref.id)?.auAudioUnit.parameterTree?.allParameters ?? []
+                    let mix = all.first { PluginCatalog.wetDryRole(of: $0) == .mix }
+                    check("Reverb en la pista de envío arranca 100 % efecto", loaded && mix != nil && mix?.value == mix?.maxValue,
+                          mix.map { "\($0.displayName) \($0.value) de \($0.maxValue)" } ?? "sin perilla")
+                }
+            }
+            session.addTrack(role: .instrument)
+            guard let midiID = session.selectedTrackID else { return }
+            let notes = [60, 64, 67].enumerated().map { MIDINote(pitch: $1, velocity: 100, start: Double($0) * 0.5, duration: 0.4) }
+            session.edit { $0.addMIDIClip(MIDIClip(name: "notas", start: 0, duration: 2, notes: notes), toTrack: midiID) }
+            await wait(0.5)
+
+            let folder = session.exportsFolder
+            check("Carpeta propia del proyecto", folder.deletingLastPathComponent().lastPathComponent == "Exportaciones"
+                  && folder.lastPathComponent == session.url.deletingPathExtension().lastPathComponent, folder.path)
+
+            // Mezcla WAV.
+            guard let wav = await exportAndWait(session, .wav) else { check("Exportar mezcla WAV", false); return }
+            let mix = samples(wav)
+            let mixPeak = mix.flatMap { $0 }.map(abs).max() ?? 0
+            check("Exportar mezcla WAV", wav.pathExtension == "wav" && wav.deletingLastPathComponent() == folder && mixPeak > 0.1 && mixPeak < 1,
+                  String(format: "%@ pico %.3f", wav.lastPathComponent, mixPeak))
+
+            // Mezcla MP3: mismo largo y nivel parecido.
+            if let mp3 = await exportAndWait(session, .mp3) {
+                let decoded = samples(mp3)
+                let mp3Peak = decoded.flatMap { $0 }.map(abs).max() ?? 0
+                let mixSeconds = Double(mix.first?.count ?? 0) / rate
+                let mp3Seconds = Double(decoded.first?.count ?? 0) / ((try? AVAudioFile(forReading: mp3))?.processingFormat.sampleRate ?? rate)
+                let bytes = (try? FileManager.default.attributesOfItem(atPath: mp3.path)[.size] as? Int) ?? 0
+                check("Exportar mezcla MP3", mp3.pathExtension == "mp3" && mp3.deletingLastPathComponent() == folder
+                      && abs(mp3Seconds - mixSeconds) < 0.1 && abs(mp3Peak - mixPeak) < 0.1 * mixPeak + 0.02,
+                      String(format: "%d KB, %.2f s (WAV %.2f s), pico %.3f", bytes / 1024, mp3Seconds, mixSeconds, mp3Peak))
+            } else {
+                check("Exportar mezcla MP3", false, session.errorMessage ?? "sin archivo")
+                session.errorMessage = nil
+            }
+
+            // MIDI por separado: un .mid por pista con notas.
+            if let midiFolder = await exportAndWait(session, .midi) {
+                let files = (try? FileManager.default.contentsOfDirectory(atPath: midiFolder.path))?.filter { $0.hasSuffix(".mid") } ?? []
+                let withNotes = session.project.tracks.filter { !(session.project.midiExportNotes(trackID: $0.id) ?? []).isEmpty }.count
+                check("Exportar MIDI por separado", files.count == withNotes && withNotes > 0 && midiFolder.deletingLastPathComponent() == folder,
+                      "\(files.count) archivo(s): \(files.joined(separator: ", "))")
+            } else {
+                check("Exportar MIDI por separado", false)
+            }
+
+            // Multipistas: una por pista, mismo largo; tono A + tono B + envío ≈ la mezcla.
+            guard let stems = await exportAndWait(session, .stems) else { check("Exportar multipistas", false); return }
+            let names = ((try? FileManager.default.contentsOfDirectory(atPath: stems.path)) ?? []).filter { $0.hasSuffix(".wav") }.sorted()
+            let expected = session.stemTracks
+            check("Multipistas: un WAV por pista", names.count == expected.count && stems.deletingLastPathComponent() == folder,
+                  names.joined(separator: ", "))
+            func stem(_ id: UUID) -> [[Float]] {
+                guard let n = expected.firstIndex(where: { $0.id == id }) else { return [] }
+                return samples(stems.appendingPathComponent(names.first { $0.hasPrefix(String(format: "%02d ", n + 1)) } ?? "-"))
+            }
+            let b = stem(ids[1]), bus = stem(busID)
+            if b.count == 2, bus.count == 2, mix.count == 2, bus[0].count == mix[0].count {
+                let start = Int(3.3 * rate), end = mix[0].count
+                let tailB = b[0][start..<end].map(abs).max() ?? 1
+                let tailBus = bus[0][start..<end].map(abs).max() ?? 0
+                check("Multipistas: la reverb va solo en la pista de envío", tailB < 0.001 && tailBus > 0.001,
+                      String(format: "cola tono B %.4f, cola envío %.4f", tailB, tailBus))
+            } else {
+                check("Multipistas: mismo largo que la mezcla", false, "\(bus.first?.count ?? 0) / \(mix.first?.count ?? 0)")
+            }
+
+            // Sin la reverb (cambia un poco en cada pasada), la suma de las multipistas es la mezcla exacta,
+            // y la pista de envío es el tono A a −12 dB.
+            session.updateTrack(busID, undoable: false) { t in for i in t.inserts.indices { t.inserts[i].isBypassed = true } }
+            await wait(0.3)
+            guard let dryWav = await exportAndWait(session, .wav), let dryStems = await exportAndWait(session, .stems) else {
+                check("Multipistas: suman la mezcla", false, "no se exportó")
+                return
+            }
+            let dryMix = samples(dryWav)
+            let dryNames = ((try? FileManager.default.contentsOfDirectory(atPath: dryStems.path)) ?? []).filter { $0.hasSuffix(".wav") }.sorted()
+            let parts = dryNames.map { samples(dryStems.appendingPathComponent($0)) }
+            if dryMix.count == 2, parts.allSatisfy({ $0.count == 2 && $0[0].count == dryMix[0].count }) {
+                var worst: Float = 0
+                for c in 0..<2 { for i in 0..<dryMix[c].count {
+                    worst = max(worst, abs(parts.reduce(0) { $0 + $1[c][i] } - dryMix[c][i]))
+                } }
+                let busPeak = samples(dryStems.appendingPathComponent(dryNames.first { $0.contains(session.trackName(busID)) } ?? "-"))
+                    .flatMap { $0 }.map(abs).max() ?? 0
+                let expectedBus = 0.25 * Float(Decibels.toLinear(TrackSend.defaultVolumeDB))
+                check("Multipistas: suman la mezcla", worst < 0.0005, String(format: "diferencia máxima %.6f", worst))
+                check("Multipistas: el envío lleva el tono A a −12 dB", abs(busPeak - expectedBus) < 0.003,
+                      String(format: "pico %.4f (esperado %.4f)", busPeak, expectedBus))
+            } else {
+                check("Multipistas: suman la mezcla", false, "largos distintos")
+            }
+            // Después de las multipistas el ruteo queda como antes: la mezcla sale idéntica.
+            if let again = await exportAndWait(session, .wav) {
+                let x = samples(again)
+                var worst: Float = x.count == 2 && x[0].count == dryMix.first?.count ? 0 : 1
+                if worst == 0 { for c in 0..<2 { for i in 0..<x[c].count { worst = max(worst, abs(x[c][i] - dryMix[c][i])) } } }
+                check("Después de las multipistas la mezcla sale igual", worst < 0.0005, String(format: "diferencia máxima %.6f", worst))
+            }
         }
 
         func testEditing(_ session: Session) async {
@@ -1602,6 +1754,12 @@ enum SelfTest {
             app.closeSession()
             if let url, url.lastPathComponent.hasPrefix("Prueba automática DAW") {
                 try? FileManager.default.removeItem(at: url)
+                // Su carpeta de exportaciones (y "Exportaciones" si quedó vacía).
+                let exports = url.deletingLastPathComponent().appendingPathComponent("Exportaciones", isDirectory: true)
+                try? FileManager.default.removeItem(at: exports.appendingPathComponent(url.deletingPathExtension().lastPathComponent))
+                if (try? FileManager.default.contentsOfDirectory(atPath: exports.path))?.isEmpty == true {
+                    try? FileManager.default.removeItem(at: exports)
+                }
             }
             let failed = results.filter { ($0["ok"] as? Bool) != true }.count
             let report: [String: Any] = ["passed": results.count - failed, "failed": failed, "results": results, "notes": notes]
