@@ -435,6 +435,8 @@ final class RoutingTests: XCTestCase {
         XCTAssertNil(p.addSend(from: voice, to: reverb), "no dos envíos iguales")
         XCTAssertEqual(Set(p.sources(of: reverb).map(\.id)), [voice, piano])
         XCTAssertEqual(p.send(from: voice, to: reverb)?.volumeDB ?? 0, -6, accuracy: 1e-9)
+        XCTAssertEqual(p.send(from: piano, to: reverb)?.volumeDB ?? 0, TrackSend.defaultVolumeDB, accuracy: 1e-9,
+                       "un envío nuevo no nace a 0 dB (sumaría la mezcla entera otra vez)")
         p.removeSend(from: piano, to: reverb)
         XCTAssertEqual(p.sources(of: reverb).map(\.id), [voice])
     }

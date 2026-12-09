@@ -13,6 +13,10 @@ public struct TrackSend: Identifiable, Codable, Hashable, Sendable {
     public var isPreFader: Bool
     public var isMuted: Bool
 
+    /// Nivel con que nace un envío nuevo. A 0 dB, varias pistas enviadas a una reverb suman la mezcla entera otra vez
+    /// y el master se pasa del máximo (suena roto); −12 dB es un nivel típico de envío a reverb o delay.
+    public static let defaultVolumeDB: Double = -12
+
     public init(id: UUID = UUID(), destinationID: UUID, volumeDB: Double = 0, pan: Double = 0,
                 isPreFader: Bool = false, isMuted: Bool = false) {
         self.id = id
@@ -79,7 +83,8 @@ public extension Project {
     }
 
     @discardableResult
-    mutating func addSend(from sourceID: UUID, to destinationID: UUID, volumeDB: Double = 0) -> UUID? {
+    mutating func addSend(from sourceID: UUID, to destinationID: UUID,
+                          volumeDB: Double = TrackSend.defaultVolumeDB) -> UUID? {
         guard canAddSend(from: sourceID, to: destinationID), let i = trackIndex(sourceID) else { return nil }
         let send = TrackSend(destinationID: destinationID, volumeDB: volumeDB)
         tracks[i].sends.append(send)

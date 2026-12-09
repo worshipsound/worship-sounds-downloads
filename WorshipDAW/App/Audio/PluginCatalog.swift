@@ -232,7 +232,7 @@ enum PluginCatalog {
 
     /// Crea el plugin en el hilo principal: varios (Arturia, por ejemplo) se caen si se crean en otro hilo.
     @MainActor
-    static func instantiate(_ ref: PluginRef) async throws -> AVAudioUnit {
+    static func instantiate(_ ref: PluginRef, onSendBus: Bool = false) async throws -> AVAudioUnit {
         if PluginGuard.isBlocked(ref) { throw PluginError.blocked(ref.name) }
         #if os(macOS)
         // Un VST3 recién instalado puede estar escaneándose todavía: esperar a que quede registrado.
@@ -259,14 +259,15 @@ enum PluginCatalog {
            let state = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] {
             unit.auAudioUnit.fullState = state
         }
-        if ref.state == nil { applyFreshDefaults(to: unit, ref: ref) }
+        if ref.state == nil { applyFreshDefaults(to: unit, ref: ref, onSendBus: onSendBus) }
         unit.auAudioUnit.shouldBypassEffect = ref.isBypassed
         return unit
     }
 
     /// Ajustes al cargar un plugin por primera vez (sin estado guardado).
     @MainActor
-    static func applyFreshDefaults(to unit: AVAudioUnit, ref: PluginRef) {
+    static func applyFreshDefaults(to unit: AVAudioUnit, ref: PluginRef, onSendBus: Bool = false) {
+        if onSendBus { makeFullyWet(unit) }
         // WorshipKeys trae el pad integrado prendido en su preset de inicio: arranca apagado y lo prende quien quiera.
         if ref.name.localizedCaseInsensitiveContains("WorshipKeys"),
            let pad = unit.auAudioUnit.parameterTree?.allParameters.first(where: {
@@ -274,6 +275,30 @@ enum PluginCatalog {
            }) {
             pad.value = 0
         }
+    }
+
+    /// En una pista de envío el efecto tiene que devolver solo el efecto (100 % "wet"): la señal original ya suena
+    /// por cada pista. Si el plugin deja pasar parte de la original (casi todas las reverbs y delays arrancan al
+    /// 50 %), esa parte se suma otra vez a la mezcla y el master se pasa del máximo: el audio sale roto.
+    /// Pone al máximo la perilla de mezcla (Mix, Dry/Wet…) y al mínimo un nivel "Dry" aparte, si los tiene.
+    /// Devuelve cuántos parámetros cambió.
+    @MainActor @discardableResult
+    static func makeFullyWet(_ unit: AVAudioUnit) -> Int {
+        let mixNames: Set<String> = ["mix", "wetdry", "drywet", "drywetmix", "wetdrymix", "fxmix", "effectmix", "blend"]
+        let dryNames: Set<String> = ["dry", "drylevel", "drygain", "drymix", "dryout"]
+        func key(_ s: String) -> String { s.lowercased().filter { $0.isLetter } }
+        var changed = 0
+        for p in unit.auAudioUnit.parameterTree?.allParameters ?? [] where p.flags.contains(.flag_IsWritable) {
+            let names = [key(p.displayName), key(p.identifier)]
+            if names.contains(where: mixNames.contains) {
+                p.value = p.maxValue
+                changed += 1
+            } else if names.contains(where: dryNames.contains) {
+                p.value = p.minValue
+                changed += 1
+            }
+        }
+        return changed
     }
 
     static func serializedState(of unit: AVAudioUnit) -> Data? {

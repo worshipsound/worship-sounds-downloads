@@ -656,7 +656,7 @@ final class AudioEngine {
                     continue
                 }
                 do {
-                    let unit = try await PluginCatalog.instantiate(ref)
+                    let unit = try await PluginCatalog.instantiate(ref, onSendBus: track.role == .bus)
                     loaded.append((ref, unit))
                 } catch {
                     onError?(error.localizedDescription)
