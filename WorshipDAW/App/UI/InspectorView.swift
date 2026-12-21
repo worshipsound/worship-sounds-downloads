@@ -171,20 +171,30 @@ struct TrackInspector: View {
                 }
 
                 ModuleBox {
-                    label("Plugins · \(track.inserts.count)")
+                    HStack(spacing: 8) {
+                        label("Plugins · \(track.inserts.count)")
+                        Spacer(minLength: 0)
+                        if !track.inserts.isEmpty {
+                            Text(track.fxBypassed ? tr("Todos apagados") : tr("Todos"))
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(track.fxBypassed ? Theme.mute : Theme.textTertiary)
+                            FXPowerButton(isOn: !track.fxBypassed, size: 20,
+                                          help: track.fxBypassed ? tr("Prender todos los efectos de la pista")
+                                                                 : tr("Apagar todos los efectos de la pista")) {
+                                session.toggleTrackFX(id)
+                            }
+                        }
+                    }
                     ForEach(track.inserts) { ref in
                         HStack(spacing: 8) {
-                            Button { session.toggleBypass(ref.id, trackID: id) } label: {
-                                HWLED(on: !ref.isBypassed, color: HW.green, size: 8)
-                                    .frame(width: 18, height: 18)
-                                    .contentShape(Rectangle())
+                            FXPowerButton(isOn: !ref.isBypassed, size: 20,
+                                          help: ref.isBypassed ? tr("Prender este plugin") : tr("Apagar este plugin")) {
+                                session.toggleBypass(ref.id, trackID: id)
                             }
-                            .buttonStyle(.plain)
-                            .help(ref.isBypassed ? tr("Activar") : tr("Bypass"))
                             Button { session.openPlugin(ref, trackID: id) } label: {
                                 Text(ref.name)
                                     .lineLimit(1)
-                                    .foregroundStyle(ref.isBypassed ? Theme.textTertiary : Theme.textPrimary)
+                                    .foregroundStyle(track.isInsertActive(ref) ? Theme.textPrimary : Theme.textTertiary)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .contentShape(Rectangle())
                             }

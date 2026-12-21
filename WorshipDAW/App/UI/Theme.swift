@@ -109,6 +109,30 @@ struct PillToggle: View {
     }
 }
 
+/// Botón de encendido de efectos, como el de REAPER: verde = prendido; gris = apagado (bypass).
+/// Se usa al lado de cada plugin y, en la pista, para prender o apagar toda la cadena de efectos.
+struct FXPowerButton: View {
+    let isOn: Bool
+    var size: CGFloat = 16
+    var isEnabled: Bool = true
+    var help: String = ""
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "power")
+                .font(.system(size: size * 0.56, weight: .heavy))
+                .frame(width: size, height: size * 0.86)
+                .foregroundStyle(isOn && isEnabled ? Color.black.opacity(0.85) : HW.text.opacity(isEnabled ? 0.7 : 0.3))
+                .background(MetalKeyFace(isOn: isOn && isEnabled, tint: HW.green))
+        }
+        .buttonStyle(.plain)
+        .contentShape(Rectangle())
+        .disabled(!isEnabled)
+        .help(help)
+    }
+}
+
 /// Fondo de una tecla metálica (apagada: acero oscuro; encendida: color con brillo).
 struct MetalKeyFace: View {
     var isOn: Bool

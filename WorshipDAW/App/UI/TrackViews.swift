@@ -87,6 +87,12 @@ struct TrackHeaderView: View {
                         }
                     }
                     if !compact {
+                        // Prender / apagar todos los efectos de la pista (el botón de bypass de FX de REAPER).
+                        FXPowerButton(isOn: !track.fxBypassed, size: 18, isEnabled: !track.inserts.isEmpty,
+                                      help: track.fxBypassed ? tr("Prender todos los efectos de la pista")
+                                                             : tr("Apagar todos los efectos de la pista")) {
+                            session.toggleTrackFX(track.id)
+                        }
                         // Plugins de la pista, sin tener que abrir el mezclador.
                         Menu {
                             PluginMenuItems(session: session, track: track)
@@ -96,7 +102,8 @@ struct TrackHeaderView: View {
                                 .padding(.horizontal, 5)
                                 .padding(.vertical, 2)
                                 .background(MetalKeyFace(isOn: false, tint: HW.gold))
-                                .foregroundStyle(track.inserts.isEmpty ? HW.dim : HW.gold)
+                                .foregroundStyle(track.inserts.isEmpty || track.fxBypassed ? HW.dim : HW.gold)
+                                .strikethrough(track.fxBypassed && !track.inserts.isEmpty)
                                 .contentShape(Rectangle())
                         }
                         .menuStyle(.button)
@@ -120,6 +127,14 @@ struct TrackHeaderView: View {
                     .contextMenu { TrackInputMenu(session: session, track: track) }
                     if !track.isInstrument && !track.isBus {
                         MonitorButton(session: session, track: track, size: 22)
+                    }
+                    if compact && !track.inserts.isEmpty {
+                        // pista baja: el FX va acá
+                        FXPowerButton(isOn: !track.fxBypassed, size: 22,
+                                      help: track.fxBypassed ? tr("Prender todos los efectos de la pista")
+                                                             : tr("Apagar todos los efectos de la pista")) {
+                            session.toggleTrackFX(track.id)
+                        }
                     }
                     if !compact {
                         // Automatización de volumen (como el botón de envolventes de REAPER).
@@ -154,6 +169,11 @@ struct TrackHeaderView: View {
                             .foregroundStyle(Theme.textTertiary)
                             .frame(width: 34, alignment: .trailing)
                     }
+                    // Paneo: izquierda / derecha (como la perilla de paneo de la cabecera en REAPER)
+                    if compact { Spacer(minLength: 0) }
+                    MiniPanKnob(pan: Binding(get: { track.pan },
+                                             set: { v in session.updateTrack(track.id, undoable: false) { $0.pan = v } }),
+                                size: 18, onBegin: { session.beginGesture() })
                 }
                 }
                 if !isShort {
@@ -243,7 +263,7 @@ struct TrackHeaderView: View {
                 Button { session.applyTrackFX(to: Set(track.clips.map(\.id))) } label: {
                     Label("Aplicar los efectos prendidos a todo el audio de la pista", systemImage: "wand.and.stars")
                 }
-                .disabled(track.clips.isEmpty || !track.inserts.contains { !$0.isBypassed })
+                .disabled(track.clips.isEmpty || !track.inserts.contains { track.isInsertActive($0) })
             }
             Button { onShowInspector() } label: { Label("Inspector", systemImage: "slider.horizontal.3") }
             Menu {

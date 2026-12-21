@@ -383,6 +383,9 @@ public struct Track: Identifiable, Codable, Hashable, Sendable {
     public var height: Double?
     /// Sonido General MIDI del instrumento (0 = piano, 48 = cuerdas, 89 = pad…), para instrumentos como el de Apple.
     public var midiProgram: Int?
+    /// Todos los efectos de la pista apagados (el botón de bypass de FX de REAPER). Cada plugin conserva su
+    /// propio prendido/apagado: al volver a prender la cadena, cada uno queda como estaba.
+    public var fxBypassed: Bool = false
 
     public init(id: UUID = UUID(), name: String, color: TrackColor = .violet, role: TrackRole = .audio,
                 volumeDB: Double = 0, pan: Double = 0, isMuted: Bool = false, isSolo: Bool = false,
@@ -440,7 +443,11 @@ extension Track {
         volumeEnvelope = try c.decodeIfPresent(VolumeEnvelope.self, forKey: .volumeEnvelope) ?? VolumeEnvelope()
         height = try c.decodeIfPresent(Double.self, forKey: .height)
         midiProgram = try c.decodeIfPresent(Int.self, forKey: .midiProgram)
+        fxBypassed = try c.decodeIfPresent(Bool.self, forKey: .fxBypassed) ?? false
     }
+
+    /// ¿Este plugin de efecto suena? (prendido él y prendida la cadena de la pista)
+    public func isInsertActive(_ ref: PluginRef) -> Bool { !ref.isBypassed && !fxBypassed }
 }
 
 // MARK: - Marcadores
@@ -496,6 +503,8 @@ public struct Project: Identifiable, Codable, Hashable, Sendable {
     public var masterVolumeDB: Double
     /// Plugins de la salida general (Master), en orden.
     public var masterInserts: [PluginRef] = []
+    /// Todos los plugins del master apagados (como el bypass de FX de REAPER en el master).
+    public var masterFXBypassed: Bool = false
     /// Al cambiar el BPM, ¿se ajustan las pistas (MIDI, audio, secciones, marcadores) o solo la grilla?
     public var tempoAdjustsTracks: Bool = true
     /// Grilla elegida, en negras (0,5 = corchea, 4 = redonda); nil = automática según el zoom (como "Grid" en REAPER).
@@ -583,6 +592,7 @@ extension Project {
         clickVolumeDB = try c.decodeIfPresent(Double.self, forKey: .clickVolumeDB) ?? -6
         masterVolumeDB = try c.decodeIfPresent(Double.self, forKey: .masterVolumeDB) ?? 0
         masterInserts = try c.decodeIfPresent([PluginRef].self, forKey: .masterInserts) ?? []
+        masterFXBypassed = try c.decodeIfPresent(Bool.self, forKey: .masterFXBypassed) ?? false
         tempoAdjustsTracks = try c.decodeIfPresent(Bool.self, forKey: .tempoAdjustsTracks) ?? true
         gridDivision = try c.decodeIfPresent(Double.self, forKey: .gridDivision)
         gridTriplet = try c.decodeIfPresent(Bool.self, forKey: .gridTriplet) ?? false

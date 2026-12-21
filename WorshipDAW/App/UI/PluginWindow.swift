@@ -82,6 +82,7 @@ final class PluginWindowController: NSObject, NSWindowDelegate {
     private var scrollView: NSScrollView?
     private var fillsWindow = false
     private var observers: [NSObjectProtocol] = []
+    private var occlusionObserver: NSObjectProtocol?
     private var sizeObservation: NSKeyValueObservation?
     private var loadTask: Task<Void, Never>?
     private var isAdjusting = false
@@ -112,6 +113,27 @@ final class PluginWindowController: NSObject, NSWindowDelegate {
         window.contentMinSize = Self.minimumContent
         window.contentView = NSHostingView(rootView: PluginLoadingView(name: plugin.name, failed: false))
         position(cascadeIndex: cascadeIndex)
+        // Una ventana cerrada (oculta), tapada o escondida porque la app no está al frente sigue teniendo la
+        // interfaz del plugin, y muchos plugins se redibujan solos todo el tiempo (medidores, animaciones):
+        // con varias ventanas así el hilo principal se llenaba (98 % medido) y el DAW se ponía lento.
+        // Mientras no se ve, su contenido queda escondido y no se dibuja.
+        occlusionObserver = NotificationCenter.default.addObserver(
+            forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.updateDrawing(occlusionKnown: true) }
+        }
+    }
+
+    /// ¿La interfaz del plugin se está dibujando? (solo mientras la ventana se ve)
+    var isDrawing: Bool { container?.isHidden == false }
+
+    /// Esconde el contenido del plugin mientras la ventana no se ve, y lo vuelve a mostrar al aparecer.
+    /// `occlusionKnown`: lo llama el aviso de macOS (el estado de "tapada" ya está al día; justo después de
+    /// mostrar la ventana todavía no lo está, y esconderla ahí haría parpadear la interfaz).
+    private func updateDrawing(occlusionKnown: Bool = false) {
+        guard !isClosed, let box = container else { return }
+        let visible = window.isVisible && (!occlusionKnown || window.occlusionState.contains(.visible))
+        if box.isHidden == visible { box.isHidden = !visible }
     }
 
     func show() {
@@ -121,6 +143,7 @@ final class PluginWindowController: NSObject, NSWindowDelegate {
 
     func bringToFront() {
         window.makeKeyAndOrderFront(nil)
+        updateDrawing()
     }
 
     /// Cierra la ventana (queda oculta, lista para volver a abrirse igual).
@@ -131,6 +154,7 @@ final class PluginWindowController: NSObject, NSWindowDelegate {
     private func hide() {
         guard window.isVisible else { return }
         window.orderOut(nil)
+        updateDrawing()
         // Lo que se ajustó en el plugin se guarda con el proyecto.
         session?.pluginStateChanged()
     }
@@ -234,6 +258,7 @@ final class PluginWindowController: NSObject, NSWindowDelegate {
             }
         }
         window.makeFirstResponder(nil)
+        updateDrawing()
     }
 
     private func pluginViewResized() {
@@ -306,6 +331,8 @@ final class PluginWindowController: NSObject, NSWindowDelegate {
         loadTask?.cancel()
         for observer in observers { NotificationCenter.default.removeObserver(observer) }
         observers.removeAll()
+        if let occlusionObserver { NotificationCenter.default.removeObserver(occlusionObserver) }
+        occlusionObserver = nil
         sizeObservation?.invalidate()
         sizeObservation = nil
         pluginView?.removeFromSuperview()

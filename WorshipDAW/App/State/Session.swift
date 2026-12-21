@@ -157,11 +157,15 @@ final class Session {
 
     private func setProject(_ newValue: Project) {
         project = newValue
+        #if os(macOS)
+        // Primero se cierran las ventanas de los plugins que se quitan, y recién después el motor los destruye:
+        // al revés, la ventana soltaba su interfaz sobre un plugin ya destruido y la app se cerraba.
+        PluginWindowManager.shared.reconcile(with: newValue)
+        #endif
         audio.sync(project: newValue, projectURL: url)
         refreshLiveMIDI()
         refreshCurrentSection()
         #if os(macOS)
-        PluginWindowManager.shared.reconcile(with: newValue)
         MIDIEditorWindowManager.shared.reconcile(with: newValue, session: self)
         #endif
         scheduleSave()
@@ -367,6 +371,7 @@ final class Session {
     }
 
     func play() {
+        guard WSLicenseGate.allowed else { return }      // terminó la prueba: no reproduce hasta activar la licencia
         // Mientras el audio se ajusta al tempo nuevo, sonaría desfasado: esperar a que termine.
         guard tempoAdjustProgress == nil else {
             statusMessage = tr("Preparando el audio (tempo o estirado)…")
@@ -475,6 +480,7 @@ final class Session {
     }
 
     func startRecording() {
+        guard WSLicenseGate.allowed else { return }      // terminó la prueba: no graba hasta activar la licencia
         Task {
             if isPlaying { stop() }
             var audioTargets = project.tracks.filter { $0.isArmed && !$0.isInstrument && $0.input != .off }.map(\.id)
@@ -961,6 +967,23 @@ final class Session {
         }
     }
 
+    /// Apaga / prende todos los efectos de una pista (o del master), sin tocar el estado de cada plugin.
+    func toggleTrackFX(_ trackID: UUID) {
+        if trackID == Self.masterID {
+            edit { $0.masterFXBypassed.toggle() }
+            statusMessage = project.masterFXBypassed ? tr("Plugins del master apagados") : tr("Plugins del master prendidos")
+        } else {
+            updateTrack(trackID) { $0.fxBypassed.toggle() }
+            if let t = project.tracks.first(where: { $0.id == trackID }) {
+                statusMessage = (t.fxBypassed ? tr("Efectos apagados: ") : tr("Efectos prendidos: ")) + t.name
+            }
+        }
+    }
+
+    func isFXBypassed(_ trackID: UUID) -> Bool {
+        trackID == Self.masterID ? project.masterFXBypassed : (project.tracks.first { $0.id == trackID }?.fxBypassed ?? false)
+    }
+
     func removeInsert(_ pluginID: UUID, trackID: UUID) {
         updateInserts(of: trackID) { $0.removeAll { $0.id == pluginID } }
     }
@@ -1209,7 +1232,7 @@ final class Session {
         var jobs: [(clip: Clip, trackID: UUID, plugins: [PluginRef])] = []
         var noFX: [String] = []
         for track in project.tracks {
-            let active = track.inserts.filter { !$0.isBypassed }.map { ref -> PluginRef in
+            let active = track.inserts.filter { track.isInsertActive($0) }.map { ref -> PluginRef in
                 // El estado actual del plugin (lo que se oye ahora), no el último guardado.
                 var live = ref
                 if let unit = audio.pluginUnit(trackID: track.id, pluginID: ref.id),

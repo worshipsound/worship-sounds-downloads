@@ -128,6 +128,9 @@ static WSTransport gTransport;
 
 class WSKernel;
 
+/// Suelta la interfaz del plugin (IPlugView::removed) antes de destruirlo. Definida junto a WSVST3EditorView.
+static void WSDetachEditorView(NSView *view);
+
 /// Recibe los cambios que hace el usuario en el editor del plugin y los manda al procesador de audio.
 class WSComponentHandler : public U::Implements<U::Directly<IComponentHandler>> {
 public:
@@ -156,6 +159,8 @@ public:
 
     bool instrument = false;
     std::string name;
+    /// Interfaz abierta de este plugin (si hay una).
+    __weak NSView *editorView = nil;
 
     IPtr<IComponent> component;
     IPtr<IAudioProcessor> processor;
@@ -371,6 +376,10 @@ public:
     }
 
     void terminate() {
+        // La ventana del plugin tiene que soltar su interfaz ANTES de que el plugin se destruya: si se cerraba
+        // después, IPlugView::removed() entraba en un plugin ya terminado y la app se cerraba (Analog Lab V).
+        if (NSView *view = editorView) WSDetachEditorView(view);
+        editorView = nil;
         unprepare();
         if (connected) {
             componentConnection->disconnect(controllerConnection);
@@ -673,6 +682,7 @@ tresult PLUGIN_API WSComponentHandler::restartComponent(int32 flags) {
 @interface WSVST3EditorView : NSView
 - (instancetype)initWithPlugView:(IPlugView *)view size:(NSSize)size;
 - (void)resizeFromPlugin:(NSSize)size;
+- (void)detach;
 @property (nonatomic, weak) NSViewController *owner;
 @end
 
@@ -746,6 +756,10 @@ tresult PLUGIN_API WSComponentHandler::restartComponent(int32 flags) {
 
 @end
 
+static void WSDetachEditorView(NSView *view) {
+    if ([view isKindOfClass:[WSVST3EditorView class]]) [(WSVST3EditorView *)view detach];
+}
+
 tresult PLUGIN_API WSPlugFrame::resizeView(IPlugView *view, ViewRect *newSize) {
     WSVST3EditorView *editor = (WSVST3EditorView *)container;
     if (!editor || !view || !newSize) return kInvalidArgument;
@@ -768,6 +782,7 @@ NSViewController *WSKernel::makeEditorController() {
     viewController.view = editor;
     viewController.preferredContentSize = size;
     editor.owner = viewController;
+    editorView = editor;
     return viewController;
 }
 

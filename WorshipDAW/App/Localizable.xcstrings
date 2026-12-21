@@ -1,6 +1,186 @@
 {
   "sourceLanguage": "es",
   "strings": {
+    "Paneo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pan"
+          }
+        }
+      }
+    },
+    "Arrastrá a la izquierda o a la derecha. Doble clic = centro.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drag left or right. Double-click = centre."
+          }
+        }
+      }
+    },
+    "PAN": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PAN"
+          }
+        }
+      }
+    },
+    "Plugins del master apagados": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Master plugins off"
+          }
+        }
+      }
+    },
+    "Plugins del master prendidos": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Master plugins on"
+          }
+        }
+      }
+    },
+    "Efectos apagados: ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Effects off: "
+          }
+        }
+      }
+    },
+    "Efectos prendidos: ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Effects on: "
+          }
+        }
+      }
+    },
+    "Prender todos los efectos de la pista": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn all the track's effects on"
+          }
+        }
+      }
+    },
+    "Apagar todos los efectos de la pista": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn all the track's effects off"
+          }
+        }
+      }
+    },
+    "FX APAGADOS": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "FX OFF"
+          }
+        }
+      }
+    },
+    "Prender este plugin": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn this plugin on"
+          }
+        }
+      }
+    },
+    "Apagar este plugin": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn this plugin off"
+          }
+        }
+      }
+    },
+    "Prender todos los plugins del master": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn all master plugins on"
+          }
+        }
+      }
+    },
+    "Apagar todos los plugins del master": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn all master plugins off"
+          }
+        }
+      }
+    },
+    "Todos": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All"
+          }
+        }
+      }
+    },
+    "Todos apagados": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All off"
+          }
+        }
+      }
+    },
+    "Todos los efectos": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All effects"
+          }
+        }
+      }
+    },
+    "Prender / apagar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On / off"
+          }
+        }
+      }
+    },
     " (FX)": {
       "localizations": {
         "en": {

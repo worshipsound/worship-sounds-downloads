@@ -92,6 +92,7 @@ final class AppModel {
     }
 
     func open(_ url: URL) {
+        guard WSLicenseGate.allowed else { return }      // terminó la prueba: el panel de licencia está adelante
         do {
             let project = try ProjectStore.load(from: url)
             session?.close()

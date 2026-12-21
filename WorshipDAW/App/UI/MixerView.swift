@@ -256,6 +256,15 @@ struct ChannelStrip: View, Equatable {
 
             if density == .compact {
                 compactInserts
+                HStack(spacing: 4) {
+                    Text("PAN")
+                        .font(.system(size: 8, weight: .heavy))
+                        .foregroundStyle(HW.dim)
+                    MiniPanKnob(pan: Binding(get: { track.pan },
+                                             set: { v in session.updateTrack(track.id, undoable: false) { $0.pan = v } }),
+                                size: 20, onBegin: { session.beginGesture() })
+                }
+                .frame(height: 22)
             } else {
                 insertList
                 sendList
@@ -407,13 +416,31 @@ struct ChannelStrip: View, Equatable {
     }
 
     /// Lista de inserts con altura fija (si hay más, se desplaza) para que los faders queden alineados.
+    /// Arriba, el botón que apaga toda la cadena; al lado de cada plugin, su propio botón de encendido.
     private var insertList: some View {
+        VStack(spacing: 3) {
+            HStack(spacing: 4) {
+                FXPowerButton(isOn: !track.fxBypassed, size: 15, isEnabled: !track.inserts.isEmpty,
+                              help: track.fxBypassed ? tr("Prender todos los efectos de la pista")
+                                                     : tr("Apagar todos los efectos de la pista")) {
+                    session.toggleTrackFX(track.id)
+                }
+                Text(track.fxBypassed && !track.inserts.isEmpty ? tr("FX APAGADOS") : "FX")
+                    .font(.system(size: 8.5, weight: .heavy))
+                    .foregroundStyle(track.fxBypassed && !track.inserts.isEmpty ? Theme.mute : Theme.textTertiary)
+                Spacer(minLength: 0)
+            }
+            .frame(height: 15)
         ScrollView(.vertical) {
             VStack(spacing: 3) {
                 ForEach(track.inserts) { ref in
+                    HStack(spacing: 3) {
+                    FXPowerButton(isOn: !ref.isBypassed, size: 18,
+                                  help: ref.isBypassed ? tr("Prender este plugin") : tr("Apagar este plugin")) {
+                        session.toggleBypass(ref.id, trackID: track.id)
+                    }
                     Button { session.openPlugin(ref, trackID: track.id) } label: {
                         HStack(spacing: 4) {
-                            HWLED(on: !ref.isBypassed, color: HW.green, size: 5)
                             Text(ref.name)
                                 .font(.system(size: 9.5, weight: .semibold))
                                 .lineLimit(1)
@@ -422,13 +449,15 @@ struct ChannelStrip: View, Equatable {
                         .padding(.horizontal, 6)
                         .frame(height: 20)
                         .insetDisplay(radius: 3, fill: Color(hex: 0x15181C))
-                        .foregroundStyle(ref.isBypassed ? Theme.textTertiary : Theme.textPrimary)
+                        .foregroundStyle(track.isInsertActive(ref) ? Theme.textPrimary : Theme.textTertiary)
                     }
                     .buttonStyle(.plain)
+                    .help("Abrir la interfaz del plugin")
                     .contextMenu {
                         Button("Abrir interfaz") { session.openPlugin(ref, trackID: track.id) }
                         Button(ref.isBypassed ? tr("Activar") : tr("Bypass")) { session.toggleBypass(ref.id, trackID: track.id) }
                         Button("Quitar", role: .destructive) { session.removeInsert(ref.id, trackID: track.id) }
+                    }
                     }
                 }
                 Button { session.chooseInsert(for: track.id) } label: {
@@ -444,17 +473,24 @@ struct ChannelStrip: View, Equatable {
             }
         }
         .scrollIndicators(.never)
+        }
         .frame(height: density == .full ? 89 : 66)
     }
 
     /// Mezclador bajo: los plugins de la pista en un solo botón con menú.
     private var compactInserts: some View {
+        HStack(spacing: 3) {
+        FXPowerButton(isOn: !track.fxBypassed, size: 20, isEnabled: !track.inserts.isEmpty,
+                      help: track.fxBypassed ? tr("Prender todos los efectos de la pista")
+                                             : tr("Apagar todos los efectos de la pista")) {
+            session.toggleTrackFX(track.id)
+        }
         Menu {
             PluginMenuItems(session: session, track: track)
             Menu("Envíos (\(track.sends.count))") { SendTargetsMenu(session: session, track: track) }
         } label: {
             HStack(spacing: 4) {
-                HWLED(on: track.inserts.contains { !$0.isBypassed }, color: HW.green, size: 5)
+                HWLED(on: track.inserts.contains { track.isInsertActive($0) }, color: HW.green, size: 5)
                 Text(track.inserts.isEmpty ? "FX +" : "FX \(track.inserts.count)")
                     .font(.system(size: 9.5, weight: .bold))
                 Spacer(minLength: 0)
@@ -468,6 +504,7 @@ struct ChannelStrip: View, Equatable {
         .menuStyle(.button)
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
+        }
         .help("Plugins de la pista")
     }
 
@@ -514,6 +551,16 @@ struct PluginMenuItems: View {
                     Button { session.openPlugin(ref, trackID: track.id) } label: { Label(ref.name, systemImage: "pianokeys") }
                 }
                 Button("Cambiar instrumento…") { session.chooseInstrument(for: track.id) }
+            }
+        }
+        if !track.inserts.isEmpty {
+            Section("Prender / apagar") {
+                Toggle(tr("Todos los efectos"), isOn: Binding(get: { !track.fxBypassed },
+                                                            set: { _ in session.toggleTrackFX(track.id) }))
+                ForEach(track.inserts) { ref in
+                    Toggle(ref.name, isOn: Binding(get: { !ref.isBypassed },
+                                                   set: { _ in session.toggleBypass(ref.id, trackID: track.id) }))
+                }
             }
         }
         Section("Efectos") {
@@ -577,7 +624,8 @@ struct MasterStrip: View {
             // Rack del master: medidor de salida y los plugins del master como módulos.
             VStack(spacing: 8) {
                 MasterLevelModule(session: session)
-                RackModule(title: "Master FX", led: session.project.masterInserts.contains { !$0.isBypassed }) {
+                RackModule(title: "Master FX",
+                           led: !session.project.masterFXBypassed && session.project.masterInserts.contains { !$0.isBypassed }) {
                     masterInserts
                 }
                 .frame(maxHeight: .infinity, alignment: .top)
@@ -646,12 +694,27 @@ extension MasterStrip {
     /// Plugins del master (limitador, EQ general…): en orden, de la mezcla al fader master.
     @ViewBuilder var masterInserts: some View {
         let inserts = session.project.masterInserts
+        let masterOff = session.project.masterFXBypassed
+        HStack(spacing: 4) {
+            FXPowerButton(isOn: !masterOff, size: 15, isEnabled: !inserts.isEmpty,
+                          help: masterOff ? tr("Prender todos los plugins del master") : tr("Apagar todos los plugins del master")) {
+                session.toggleTrackFX(Session.masterID)
+            }
+            Text(masterOff && !inserts.isEmpty ? tr("FX APAGADOS") : tr("Todos"))
+                .font(.system(size: 8.5, weight: .heavy))
+                .foregroundStyle(masterOff && !inserts.isEmpty ? Theme.mute : Theme.textTertiary)
+            Spacer(minLength: 0)
+        }
         ScrollView(.vertical) {
             VStack(spacing: 3) {
                 ForEach(inserts) { ref in
+                    HStack(spacing: 3) {
+                    FXPowerButton(isOn: !ref.isBypassed, size: 18,
+                                  help: ref.isBypassed ? tr("Prender este plugin") : tr("Apagar este plugin")) {
+                        session.toggleBypass(ref.id, trackID: Session.masterID)
+                    }
                     Button { session.openPlugin(ref, trackID: Session.masterID) } label: {
                         HStack(spacing: 4) {
-                            HWLED(on: !ref.isBypassed, color: HW.green, size: 5)
                             Text(ref.name)
                                 .font(.system(size: 9.5, weight: .semibold))
                                 .lineLimit(1)
@@ -660,13 +723,14 @@ extension MasterStrip {
                         .padding(.horizontal, 6)
                         .frame(height: 20)
                         .insetDisplay(radius: 3, fill: Color(hex: 0x15181C))
-                        .foregroundStyle(ref.isBypassed ? Theme.textTertiary : Theme.textPrimary)
+                        .foregroundStyle(ref.isBypassed || masterOff ? Theme.textTertiary : Theme.textPrimary)
                     }
                     .buttonStyle(.plain)
                     .contextMenu {
                         Button("Abrir interfaz") { session.openPlugin(ref, trackID: Session.masterID) }
                         Button(ref.isBypassed ? tr("Activar") : tr("Bypass")) { session.toggleBypass(ref.id, trackID: Session.masterID) }
                         Button("Quitar", role: .destructive) { session.removeInsert(ref.id, trackID: Session.masterID) }
+                    }
                     }
                 }
                 Button { session.chooseMasterInsert() } label: {

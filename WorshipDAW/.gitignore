@@ -8,3 +8,7 @@ xcuserdata/
 build/
 *.zip
 *.log
+
+# Armados de la app y archivos de macOS
+build-release/
+.DS_Store

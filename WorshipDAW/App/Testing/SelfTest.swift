@@ -189,6 +189,12 @@ enum SelfTest {
                 await testIdeas(session)
                 return
             }
+            if UserDefaults.standard.string(forKey: "WorshipSelfTestOnly") == "plugins" {
+                mainWindow?.setFrame(NSRect(x: 60, y: 80, width: 1360, height: 860), display: true)
+                await wait(0.5)
+                await testPluginWindows(session)
+                return
+            }
             if UserDefaults.standard.string(forKey: "WorshipSelfTestOnly") == "editing" {
                 mainWindow?.setFrame(NSRect(x: 60, y: 80, width: 1360, height: 860), display: true)
                 await wait(0.5)
@@ -513,6 +519,23 @@ enum SelfTest {
             }
             try? FileManager.default.removeItem(at: url)
             return peak
+        }
+
+        /// Exporta la mezcla y devuelve el nivel (RMS) de cada canal: [izquierdo, derecho].
+        func exportChannelLevels(_ session: Session) async -> [Float] {
+            session.lastExportURL = nil
+            session.exportMix()
+            guard await waitUntil(120, { session.exportProgress == nil && session.lastExportURL != nil }),
+                  let url = session.lastExportURL, let file = try? AVAudioFile(forReading: url),
+                  let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)) else { return [] }
+            try? file.read(into: buffer)
+            defer { try? FileManager.default.removeItem(at: url) }
+            guard let data = buffer.floatChannelData else { return [] }
+            return (0..<Int(buffer.format.channelCount)).map { c in
+                var sum: Float = 0
+                for i in 0..<Int(buffer.frameLength) { sum += data[c][i] * data[c][i] }
+                return (sum / Float(max(1, buffer.frameLength))).squareRoot()
+            }
         }
 
         /// Escribe un audio de prueba (estéreo) con `sample(canal, segundo)`.
@@ -1067,6 +1090,96 @@ enum SelfTest {
                   String(format: "nivel %.3f → %.4f", dry, wet))
             check("Después de aplicarlos, el efecto queda apagado en la pista (no suena dos veces)",
                   applied?.inserts.first?.isBypassed == true)
+
+            // Botón de FX de la pista (como REAPER): apaga toda la cadena sin perder el estado de cada plugin.
+            let lowPass = PluginRef(name: "AULowPass", manufacturerName: "Apple",
+                                    componentType: kAudioUnitType_Effect, componentSubType: kAudioUnitSubType_LowPassFilter,
+                                    componentManufacturer: kAudioUnitManufacturer_Apple)
+            var hpOn = highPass; hpOn.id = UUID(); hpOn.isBypassed = false
+            var lpOff = lowPass; lpOff.isBypassed = true
+            session.edit { p in
+                if let i = p.trackIndex(toneTrack) { p.tracks[i].inserts = [hpOn, lpOff]; p.tracks[i].fxBypassed = false }
+            }
+            _ = await waitUntil(10) { session.audio.pluginUnit(trackID: toneTrack, pluginID: lpOff.id) != nil }
+            await wait(0.5)
+            func unitsBypassed() -> [Bool] {
+                [hpOn.id, lpOff.id].map { session.audio.pluginUnit(trackID: toneTrack, pluginID: $0)?.auAudioUnit.shouldBypassEffect ?? false }
+            }
+            let fxBefore = unitsBypassed()
+            // a la vista: mezclador abierto y la pista seleccionada (el inspector muestra sus plugins)
+            session.selectedTrackID = toneTrack
+            NotificationCenter.default.post(name: .worshipToggleMixer, object: nil)
+            await wait(0.8)
+            await snapshot("fx-de-la-pista-prendidos")
+            session.toggleTrackFX(toneTrack)
+            await wait(0.4)
+            await snapshot("fx-de-la-pista-apagados")
+            let off = unitsBypassed()
+            let track = session.project.tracks.first { $0.id == toneTrack }
+            check("Botón FX de la pista: apaga todos sus plugins", track?.fxBypassed == true && off == [true, true],
+                  "antes \(fxBefore) → \(off)")
+            check("Cada plugin conserva su propio prendido/apagado",
+                  track?.inserts.map(\.isBypassed) == [false, true])
+            let fileBefore = track?.clips.first?.fileName
+            session.applyTrackFX(to: Set(track?.clips.map(\.id) ?? []))
+            _ = await waitUntil(10) { !session.isProcessingAudio }
+            check("Con la cadena apagada, \"aplicar efectos\" no procesa nada",
+                  session.project.tracks.first { $0.id == toneTrack }?.clips.first?.fileName == fileBefore)
+            session.toggleTrackFX(toneTrack)
+            await wait(0.4)
+            check("Al prenderla, cada plugin vuelve a como estaba", unitsBypassed() == [false, true], "\(unitsBypassed())")
+            session.toggleBypass(hpOn.id, trackID: toneTrack)
+            await wait(0.3)
+            check("Botón al lado de cada plugin: lo apaga solo a él", unitsBypassed() == [true, true]
+                      && session.project.tracks.first { $0.id == toneTrack }?.fxBypassed == false)
+            await snapshot("un-plugin-apagado")
+            session.toggleBypass(hpOn.id, trackID: toneTrack)
+            NotificationCenter.default.post(name: .worshipToggleMixer, object: nil)
+            await wait(0.4)
+            // Paneo de una pista: todo a la izquierda / todo a la derecha (la mezcla exportada lo muestra).
+            let panURL = writeTestAudio("paneo.caf", seconds: 2, rate: session.project.sampleRate) { _, t in 0.4 * sin(Float(t * 2 * .pi * 330)) }
+            session.addTrack()
+            if let panID = session.selectedTrackID {
+                session.importAudio(urls: [panURL], to: panID, at: 0)
+                _ = await waitUntil(15) { session.project.tracks.first { $0.id == panID }?.clips.isEmpty == false }
+                // el autotest deja el master en silencio (no sonar por los parlantes); para exportar va a 0 dB
+                let masterBefore = session.project.masterVolumeDB
+                session.edit(undoable: false) { $0.masterVolumeDB = 0 }
+                session.updateTrack(panID) { $0.isSolo = true; $0.pan = 0 }
+                await wait(0.4)
+                let centre = await exportChannelLevels(session)
+                session.updateTrack(panID) { $0.pan = -1 }
+                await wait(0.4)
+                await snapshot("paneo-izquierda")
+                let left = await exportChannelLevels(session)
+                session.updateTrack(panID) { $0.pan = 1 }
+                await wait(0.4)
+                let right = await exportChannelLevels(session)
+                func ratio(_ v: [Float]) -> String { v.count == 2 ? String(format: "L %.3f  R %.3f", v[0], v[1]) : "sin datos" }
+                check("Paneo al centro: suena igual en los dos lados",
+                      centre.count == 2 && centre[0] > 0.01 && abs(centre[0] - centre[1]) < centre[0] * 0.05, ratio(centre))
+                check("Paneo todo a la izquierda: el lado derecho queda en silencio",
+                      left.count == 2 && left[0] > 0.01 && left[1] < left[0] * 0.02, ratio(left))
+                check("Paneo todo a la derecha: el lado izquierdo queda en silencio",
+                      right.count == 2 && right[1] > 0.01 && right[0] < right[1] * 0.02, ratio(right))
+                session.updateTrack(panID) { $0.isSolo = false; $0.pan = 0 }
+                session.edit(undoable: false) { $0.masterVolumeDB = masterBefore }
+            }
+            // master
+            session.toggleTrackFX(Session.masterID)
+            check("Botón FX del master", session.project.masterFXBypassed == true)
+            session.toggleTrackFX(Session.masterID)
+            // se guarda con el proyecto (y los proyectos viejos abren con todo prendido)
+            if var t = session.project.tracks.first(where: { $0.id == toneTrack }) {
+                t.fxBypassed = true
+                let data = try? JSONEncoder().encode(t)
+                let back = data.flatMap { try? JSONDecoder().decode(Track.self, from: $0) }
+                var old = (try? JSONSerialization.jsonObject(with: data ?? Data())) as? [String: Any] ?? [:]
+                old.removeValue(forKey: "fxBypassed")
+                let oldBack = (try? JSONSerialization.data(withJSONObject: old)).flatMap { try? JSONDecoder().decode(Track.self, from: $0) }
+                check("El apagado de la pista se guarda; proyectos viejos abren con los efectos prendidos",
+                      back?.fxBypassed == true && oldBack?.fxBypassed == false)
+            }
         }
 
         /// Canción completa con IA: estructura, pistas, sonidos de WorshipKeys, que suene y que sea rápida.
@@ -1132,6 +1245,89 @@ enum SelfTest {
 
         /// Carga de plugins segura: Analog Lab V (se caía si se creaba fuera del hilo principal), WorshipKeys con el
         /// pad apagado y plugins desactivados después de cerrar la app.
+        /// Cuánto tarda el hilo principal en atender (promedio de demora de pausas de 5 ms, en ms).
+        /// Si está lleno dibujando, sube mucho: es lo que se siente como "el DAW está lento".
+        func mainThreadDelay(seconds: Double) async -> Double {
+            var total = 0.0
+            var count = 0
+            let end = Date().addingTimeInterval(seconds)
+            while Date() < end {
+                let t0 = Date()
+                try? await Task.sleep(for: .milliseconds(5))
+                total += max(0, Date().timeIntervalSince(t0) - 0.005)
+                count += 1
+            }
+            return count > 0 ? total / Double(count) * 1000 : 0
+        }
+
+        /// Ventanas de plugins: cerradas no se dibujan, y cambiar un VST3 con su ventana abierta no cierra la app.
+        func testPluginWindows(_ session: Session) async {
+            let effects = await PluginCatalog.load(instruments: false)
+            let instruments = await PluginCatalog.load(instruments: true)
+            // 1) Plugins que se redibujan solos todo el tiempo, abiertos y después cerrados.
+            let heavy = ["WorshipGuitar", "WorshipMastering"].compactMap { name in
+                effects.first { $0.name == name && $0.format == .audioUnit }
+            }
+            var refs: [(PluginRef, UUID)] = []
+            if let track = session.project.tracks.first(where: { !$0.isInstrument }) {
+                for plugin in heavy {
+                    session.pick(plugin, for: PluginPickerRequest(trackID: track.id, kind: .effects))
+                    if let ref = session.project.tracks.first(where: { $0.id == track.id })?.inserts.last {
+                        _ = await waitUntil(20) { PluginWindowManager.shared.controller(for: ref.id)?.didFinishLoading == true }
+                        refs.append((ref, track.id))
+                    }
+                }
+            }
+            if refs.isEmpty {
+                notes_append("WorshipGuitar/WorshipMastering no están instalados: se omite la prueba de ventanas ocultas")
+            } else {
+                await wait(1.5)
+                let open = refs.allSatisfy { PluginWindowManager.shared.controller(for: $0.0.id)?.isDrawing == true }
+                let delayOpen = await mainThreadDelay(seconds: 4)
+                for (ref, _) in refs { PluginWindowManager.shared.controller(for: ref.id)?.close() }
+                await wait(1)
+                let hidden = refs.allSatisfy { PluginWindowManager.shared.controller(for: $0.0.id)?.isDrawing == false }
+                let delayClosed = await mainThreadDelay(seconds: 4)
+                check("Ventanas de plugins: abiertas se dibujan, cerradas no", open && hidden,
+                      "abiertas \(open), cerradas sin dibujar \(hidden)")
+                check("Con las ventanas cerradas el hilo principal queda libre",
+                      delayClosed < 2, String(format: "demora con ventanas abiertas %.1f ms, cerradas %.1f ms", delayOpen, delayClosed))
+                // Al volver a abrir, se dibuja de nuevo.
+                if let (ref, trackID) = refs.first {
+                    session.openPlugin(ref, trackID: trackID)
+                    await wait(1)
+                    check("Ventana de plugin reabierta se vuelve a dibujar",
+                          PluginWindowManager.shared.controller(for: ref.id)?.isDrawing == true)
+                    PluginWindowManager.shared.controller(for: ref.id)?.close()
+                }
+            }
+            // 2) Cambiar un instrumento VST3 con su ventana abierta (se cerraba la app: Analog Lab V, 2026-12-09).
+            if let vst = instruments.first(where: { $0.format == .vst3 && $0.name.localizedCaseInsensitiveContains("Analog Lab") })
+                ?? instruments.first(where: { $0.format == .vst3 }),
+               let other = instruments.first(where: { $0.name.localizedCaseInsensitiveContains("WorshipKeys") && $0.format == .audioUnit })
+                ?? instruments.first(where: { $0.format == .audioUnit }) {
+                session.addTrack(role: .instrument)
+                session.pluginPicker = nil
+                if let id = session.selectedTrackID {
+                    session.pick(vst, for: PluginPickerRequest(trackID: id, kind: .instruments))
+                    let ref = session.project.tracks.first { $0.id == id }?.instrument
+                    let loaded = await waitUntil(25) {
+                        ref.flatMap { PluginWindowManager.shared.controller(for: $0.id)?.didFinishLoading } == true
+                    }
+                    await wait(2)
+                    session.pick(other, for: PluginPickerRequest(trackID: id, kind: .instruments))
+                    await wait(3)
+                    let oldGone = ref.map { PluginWindowManager.shared.controller(for: $0.id) == nil } ?? false
+                    check("Cambiar un instrumento VST3 con su ventana abierta no cierra la app",
+                          loaded && oldGone, "\(vst.name) → \(other.name); cargó \(loaded), ventana vieja cerrada \(oldGone)")
+                    PluginWindowManager.shared.closeAll()
+                    session.removeTrack(id)
+                }
+            } else {
+                notes_append("No hay instrumentos VST3: se omite la prueba de cambiar un VST3 con la ventana abierta")
+            }
+        }
+
         func testPluginSafety(_ session: Session) async {
             let instruments = await PluginCatalog.load(instruments: true)
             if let analog = instruments.first(where: { $0.name.localizedCaseInsensitiveContains("Analog Lab") && $0.format == .audioUnit }) {

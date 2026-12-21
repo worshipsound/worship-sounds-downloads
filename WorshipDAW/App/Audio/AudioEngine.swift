@@ -319,7 +319,7 @@ final class AudioEngine {
         masterBus.outputVolume = Decibels.toLinear(project.masterVolumeDB)
         for insert in masterInserts {
             if let ref = project.masterInserts.first(where: { $0.id == insert.ref.id }) {
-                insert.unit.auAudioUnit.shouldBypassEffect = ref.isBypassed
+                insert.unit.auAudioUnit.shouldBypassEffect = ref.isBypassed || project.masterFXBypassed
             }
         }
         updateMonitoring()
@@ -437,8 +437,10 @@ final class AudioEngine {
             masterInserts = loaded
             connectMasterChain()
             for insert in loaded { HostSync.shared.attach(to: insert.unit) }
+            let masterOff = latestProject?.masterFXBypassed ?? false
             for insert in masterInserts {
-                insert.unit.auAudioUnit.shouldBypassEffect = insert.ref.isBypassed
+                let ref = latestProject?.masterInserts.first { $0.id == insert.ref.id } ?? insert.ref
+                insert.unit.auAudioUnit.shouldBypassEffect = ref.isBypassed || masterOff
             }
             isLoadingMasterInserts = false
             if needsMasterResync {
@@ -533,7 +535,7 @@ final class AudioEngine {
         strip.eq.bands[2].gain = Float(track.eq.highGain)
         for insert in strip.inserts {
             if let ref = track.inserts.first(where: { $0.id == insert.ref.id }) {
-                insert.unit.auAudioUnit.shouldBypassEffect = ref.isBypassed
+                insert.unit.auAudioUnit.shouldBypassEffect = !track.isInsertActive(ref)
             }
         }
     }
@@ -675,6 +677,13 @@ final class AudioEngine {
             strip.inserts = loaded
             rebuildChain(strip)
             for insert in loaded { HostSync.shared.attach(to: insert.unit) }
+            // prendido / apagado según el estado actual (el plugin y la cadena de la pista)
+            if let now = latestProject?.tracks.first(where: { $0.id == trackID }) {
+                for insert in loaded {
+                    let ref = now.inserts.first { $0.id == insert.ref.id } ?? insert.ref
+                    insert.unit.auAudioUnit.shouldBypassEffect = !now.isInsertActive(ref)
+                }
+            }
             strip.isLoadingInserts = false
             if strip.needsInsertResync {
                 strip.needsInsertResync = false

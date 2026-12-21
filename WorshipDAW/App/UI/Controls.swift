@@ -153,6 +153,58 @@ struct MiniMeter: View {
     }
 }
 
+/// Perilla chica de paneo (cabecera de la pista, mezclador compacto): arrastrar a la derecha o hacia arriba
+/// lleva el sonido a la derecha; a la izquierda o hacia abajo, a la izquierda. Doble clic = centro.
+/// Clic derecho: posiciones rápidas (L100 … R100).
+struct MiniPanKnob: View {
+    @Binding var pan: Double
+    var size: CGFloat = 18
+    var showValue = true
+    var onBegin: () -> Void = {}
+
+    @State private var dragStart: Double?
+
+    var body: some View {
+        HStack(spacing: 3) {
+            KnobFace(value: (pan + 1) / 2, size: size, accent: HW.gold, bipolar: true)
+                .frame(width: size, height: size)
+                .contentShape(Circle())
+                .gesture(
+                    DragGesture(minimumDistance: 1)
+                        .onChanged { g in
+                            if dragStart == nil { dragStart = pan; onBegin() }
+                            let delta = Double(g.translation.width - g.translation.height) / 120
+                            pan = (min(1, max(-1, (dragStart ?? pan) + delta)) * 100).rounded() / 100
+                        }
+                        .onEnded { _ in dragStart = nil }
+                )
+                .onTapGesture(count: 2) { onBegin(); pan = 0 }
+            if showValue {
+                Text(formatPan(pan))
+                    .font(Theme.mono(8.5))
+                    .foregroundStyle(abs(pan) < 0.01 ? HW.dim : HW.gold)
+                    .frame(width: 26, alignment: .leading)
+            }
+        }
+        .help(tr("Paneo") + " " + formatPan(pan) + " · " + tr("Arrastrá a la izquierda o a la derecha. Doble clic = centro."))
+        .contextMenu {
+            ForEach([-1.0, -0.5, 0.0, 0.5, 1.0], id: \.self) { v in
+                Button(formatPan(v)) { onBegin(); pan = v }
+            }
+        }
+        .accessibilityElement()
+        .accessibilityLabel(tr("Paneo"))
+        .accessibilityValue(formatPan(pan))
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: pan = min(1, pan + 0.05)
+            case .decrement: pan = max(-1, pan - 0.05)
+            @unknown default: break
+            }
+        }
+    }
+}
+
 func formatDB(_ db: Double) -> String {
     db <= Decibels.silence ? "-∞" : String(format: "%+.1f", db)
 }

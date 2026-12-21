@@ -181,6 +181,9 @@ struct RootView: View {
         .animation(.easeInOut(duration: 0.2), value: app.session?.url)
         .preferredColorScheme(.dark)
         .tint(Theme.accent)
+        #if os(macOS)
+        .worshipLicense()                     // prueba de 3 meses / licencia (UI/LicenseViews.swift)
+        #endif
         .alert("Error", isPresented: Binding(
             get: { app.errorMessage != nil },
             set: { if !$0 { app.errorMessage = nil } })) {
