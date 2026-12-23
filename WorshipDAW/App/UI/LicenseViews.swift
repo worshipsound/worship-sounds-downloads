@@ -29,7 +29,7 @@ struct LicenseBadge: View {
 
     private func text(_ st: WSLicense.Status) -> String {
         switch st.state {
-        case .licensed: return st.kind == "subscription" ? tr("PLAN MENSUAL ✓") : tr("LICENCIA ✓")
+        case .licensed: return tr("LICENCIA ✓")   // el plan mensual ya no existe
         case .expired: return tr("ACTIVAR LICENCIA")
         case .trial: return tr("PRUEBA") + " · \(st.daysLeft) " + (st.daysLeft == 1 ? tr("DÍA") : tr("DÍAS"))
         }
@@ -95,7 +95,7 @@ struct LicensePanel: View {
         switch st.state {
         case .licensed:
             return st.kind == "subscription"
-                ? tr("Activado con el plan mensual") + " (\(st.key ?? ""))."
+                ? tr("Licencia activada en esta computadora") + " (\(st.key ?? ""))."
                 : tr("Licencia para siempre activada en esta computadora") + " (\(st.key ?? ""))."
         case .expired: return tr(st.message)
         case .trial:
